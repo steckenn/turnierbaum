@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22355a"/>
+      <stop offset="1" stop-color="#0b1324"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffb870" stop-opacity="0.55"/>
+      <stop offset="0.6" stop-color="#ff8a65" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#ff8a65" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="250" r="190" fill="url(#glow)"/>
+  <path d="M0 420 C 110 360, 200 380, 290 405 S 440 360, 512 390 L512 512 L0 512Z" fill="#1d2c4a"/>
+  <path d="M0 455 C 120 425, 230 445, 320 452 S 450 430, 512 445 L512 512 L0 512Z" fill="#16223b"/>
+  <g fill="none" stroke="#ffd59a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round" transform="translate(256 245)">
+    <path d="M0 -120V120M-104 -60L104 60M104 -60L-104 60"/>
+    <path d="M-30 -96L0 -70L30 -96M-30 96L0 70L30 96"/>
+    <path d="M-98 -22L-61 -35L-68 -74M98 22L61 35L68 74"/>
+    <path d="M98 -22L61 -35L68 -74M-98 22L-61 35L-68 74"/>
+  </g>
+  <g fill="#ffffff" opacity="0.75">
+    <circle cx="96" cy="110" r="6"/><circle cx="420" cy="90" r="5"/><circle cx="440" cy="250" r="4"/>
+    <circle cx="70" cy="300" r="4"/><circle cx="380" cy="330" r="6"/><circle cx="150" cy="60" r="3"/>
+  </g>
+</svg>

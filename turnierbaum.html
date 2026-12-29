@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#0e1729">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Turnierbaum">
+<title>Winter Cup – Turnierbaum</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  :root {
+    --bg0: #0b1324;
+    --bg1: #0e1729;
+    --bg2: #1a2846;
+    --card: rgba(255, 255, 255, 0.065);
+    --card-strong: rgba(255, 255, 255, 0.1);
+    --border: rgba(255, 255, 255, 0.11);
+    --text: #eef3fb;
+    --muted: #93a4bf;
+    --faint: #5d6e8a;
+    --warm: #ffb870;
+    --warm2: #ff8a65;
+    --ice: #9fd8ff;
+    --gold: #f6c86a;
+    --gold2: #e49b3c;
+    --silver: #d3dce8;
+    --silver2: #8fa1b8;
+    --win: #ffd59a;
+    --line: rgba(190, 215, 255, 0.22);
+    --radius: 20px;
+    --font: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; background: var(--bg0); color: var(--text); font-family: var(--font); }
+  body { display: flex; justify-content: center; overflow: hidden; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; }
+
+  /* 9:16 frame: full screen on phones, centered portrait frame on desktop */
+  .app {
+    position: relative;
+    width: min(100vw, calc(100dvh * 9 / 16));
+    height: 100dvh;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    background:
+      radial-gradient(120% 60% at 85% -10%, rgba(255, 170, 110, 0.18), transparent 60%),
+      radial-gradient(90% 50% at 0% 0%, rgba(120, 180, 255, 0.16), transparent 60%),
+      linear-gradient(180deg, var(--bg2) 0%, var(--bg1) 55%, var(--bg0) 100%);
+  }
+  @media (min-aspect-ratio: 10/16) {
+    .app { border-radius: 28px; height: calc(100dvh - 32px); margin-top: 16px;
+      width: calc((100dvh - 32px) * 9 / 16);
+      box-shadow: 0 30px 80px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.06); }
+  }
+  #snow { position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+  .hills { position: absolute; left: 0; right: 0; bottom: 0; height: 160px; pointer-events: none; z-index: 0; opacity: .55; }
+
+  /* Header */
+  header {
+    position: relative; z-index: 2;
+    padding: calc(env(safe-area-inset-top) + 18px) 20px 10px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo {
+    width: 44px; height: 44px; border-radius: 14px; flex: none;
+    display: grid; place-items: center;
+    background: linear-gradient(145deg, rgba(255,184,112,.25), rgba(255,138,101,.12));
+    border: 1px solid rgba(255,184,112,.35);
+    box-shadow: 0 0 24px rgba(255,170,100,.25);
+  }
+  .logo svg { width: 24px; height: 24px; color: var(--warm); }
+  .htext { min-width: 0; }
+  .htitle { font-size: 21px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hsub { font-size: 13px; color: var(--muted); margin-top: 1px; }
+
+  main {
+    position: relative; z-index: 1;
+    flex: 1; overflow-y: auto; overflow-x: hidden;
+    padding: 6px 16px 24px;
+    scrollbar-width: none;
+  }
+  main::-webkit-scrollbar { display: none; }
+
+  /* Cards */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  }
+  .card h3 { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; display: flex; align-items: center; justify-content: space-between; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+
+  /* Inputs & buttons */
+  .row { display: flex; gap: 10px; }
+  .input {
+    flex: 1; min-width: 0; height: 50px; padding: 0 16px;
+    border-radius: 16px; border: 1px solid var(--border);
+    background: rgba(0,0,0,.22); outline: none; font-size: 16px;
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .input:focus { border-color: rgba(255,184,112,.6); box-shadow: 0 0 0 4px rgba(255,184,112,.12); }
+  .input::placeholder { color: var(--faint); }
+  .btn {
+    height: 50px; padding: 0 18px; border-radius: 16px; font-weight: 700; font-size: 15px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: transform .12s, filter .2s, background .2s;
+  }
+  .btn:active { transform: scale(.96); }
+  .btn-warm { background: linear-gradient(135deg, var(--warm), var(--warm2)); color: #2a1408; box-shadow: 0 8px 22px rgba(255,140,90,.3); }
+  .btn-ghost { background: var(--card-strong); border: 1px solid var(--border); }
+  .btn-danger { background: rgba(255,100,100,.12); border: 1px solid rgba(255,120,120,.3); color: #ffb3b3; }
+  .btn-block { width: 100%; }
+  .btn svg { width: 18px; height: 18px; }
+  .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+  /* Stats chips */
+  .chips { display: flex; gap: 8px; margin-bottom: 14px; }
+  .chip { flex: 1; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--border); text-align: center; }
+  .chip b { display: block; font-size: 22px; font-weight: 800; }
+  .chip span { font-size: 12px; color: var(--muted); }
+
+  /* Player list */
+  .plist { list-style: none; margin: 0; padding: 0; }
+  .pitem { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,.06); animation: pop .25s ease; }
+  .pitem:last-child { border-bottom: 0; }
+  .avatar { width: 38px; height: 38px; border-radius: 13px; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #1b1308; flex: none; }
+  .pname { flex: 1; min-width: 0; font-weight: 650; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gpill { min-width: 44px; height: 32px; padding: 0 10px; border-radius: 11px; font-weight: 800; font-size: 13px; border: 1px solid var(--border); }
+  .gpill.A { background: rgba(159,216,255,.14); color: var(--ice); border-color: rgba(159,216,255,.3); }
+  .gpill.B { background: rgba(255,184,112,.14); color: var(--warm); border-color: rgba(255,184,112,.3); }
+  .iconbtn { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--faint); }
+  .iconbtn:active { background: rgba(255,255,255,.08); }
+  .iconbtn svg { width: 18px; height: 18px; }
+  .empty { text-align: center; padding: 26px 10px; color: var(--muted); }
+  .empty .big { font-size: 40px; margin-bottom: 6px; }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* Group view */
+  .ghead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .gtitle { font-size: 26px; font-weight: 800; letter-spacing: -.3px; }
+  .gtitle .tag { color: var(--ice); }
+  .gtitle.B .tag { color: var(--warm); }
+  .progress { font-size: 13px; color: var(--muted); text-align: right; }
+  .bar { width: 110px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ice), var(--warm)); border-radius: 6px; transition: width .4s; }
+
+  table.tbl { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .tbl th { font-size: 11px; color: var(--faint); font-weight: 700; text-transform: uppercase; letter-spacing: .8px; padding: 0 4px 8px; text-align: center; }
+  .tbl th:nth-child(2) { text-align: left; }
+  .tbl td { padding: 9px 4px; text-align: center; border-top: 1px solid rgba(255,255,255,.06); font-variant-numeric: tabular-nums; }
+  .tbl td.n { text-align: left; font-weight: 650; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tbl td.rk { width: 30px; }
+  .rkb { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; font-weight: 800; font-size: 12px; }
+  .q-gold .rkb { background: linear-gradient(135deg, var(--gold), var(--gold2)); color: #3a2405; }
+  .q-silver .rkb { background: linear-gradient(135deg, var(--silver), var(--silver2)); color: #1d2633; }
+  .tbl td.pts { font-weight: 800; color: var(--win); }
+  .legend { display: flex; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+
+  .gm {
+    width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px;
+    padding: 14px; border-radius: 16px; margin-bottom: 8px;
+    background: rgba(0,0,0,.18); border: 1px solid rgba(255,255,255,.07);
+    transition: transform .12s, background .2s, border-color .2s;
+    text-align: left;
+  }
+  .gm:active { transform: scale(.98); background: rgba(255,255,255,.06); }
+  .gm .pa, .gm .pb { font-weight: 650; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .gm .pb { text-align: right; }
+  .gm .lose { color: var(--faint); font-weight: 500; }
+  .gm .wins { color: var(--win); }
+  .score { min-width: 64px; height: 34px; padding: 0 10px; border-radius: 11px; display: grid; place-items: center; font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; }
+  .score.open { background: rgba(255,255,255,.06); color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .5px; border: 1px dashed rgba(255,255,255,.16); }
+  .score.done { background: linear-gradient(135deg, rgba(255,184,112,.22), rgba(255,138,101,.14)); color: var(--win); border: 1px solid rgba(255,184,112,.3); }
+  .gm.played { border-color: rgba(255,184,112,.14); }
+
+  /* Group switcher (sub-tab below header) */
+  .subnav {
+    position: relative; z-index: 3;
+    display: none; align-items: center; justify-content: space-between; gap: 8px;
+    margin: 4px 16px 8px; padding: 6px;
+    border-radius: 18px; background: rgba(14,23,41,.75); border: 1px solid var(--border);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  }
+  .subnav.show { display: flex; }
+  .arrow { width: 46px; height: 42px; border-radius: 13px; display: grid; place-items: center; background: var(--card-strong); }
+  .arrow:active { transform: scale(.93); }
+  .arrow:disabled { opacity: .3; }
+  .arrow svg { width: 20px; height: 20px; }
+  .gsel { flex: 1; display: flex; gap: 6px; }
+  .gsel button { flex: 1; height: 42px; border-radius: 13px; font-weight: 750; font-size: 15px; color: var(--muted); transition: background .2s, color .2s; }
+  .gsel button.on.A { background: rgba(159,216,255,.16); color: var(--ice); }
+  .gsel button.on.B { background: rgba(255,184,112,.16); color: var(--warm); }
+
+  /* Main bottom nav */
+  nav.tabs {
+    position: relative; z-index: 3;
+    display: grid; grid-template-columns: repeat(5, 1fr);
+    margin: 0 12px calc(env(safe-area-inset-bottom) + 12px); padding: 6px;
+    border-radius: 24px; background: rgba(12,20,36,.82); border: 1px solid var(--border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 -6px 30px rgba(0,0,0,.25);
+  }
+  .tab { height: 58px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--faint); font-size: 10.5px; letter-spacing: -.1px; font-weight: 700; transition: color .2s, background .2s; position: relative; }
+  .tab svg { width: 22px; height: 22px; }
+  .tab.on { color: var(--text); background: rgba(255,255,255,.08); }
+  .tab.on[data-tab="players"] svg, .tab.on[data-tab="groups"] svg { color: var(--warm); }
+  .tab.on[data-tab="silver"] svg { color: var(--silver); }
+  .tab.on[data-tab="gold"] svg { color: var(--gold); }
+  .tab.on[data-tab="stats"] svg { color: var(--ice); }
+
+  /* Stats */
+  .seg { display: flex; gap: 6px; padding: 5px; border-radius: 16px; background: rgba(0,0,0,.22); border: 1px solid var(--border); margin-bottom: 14px; }
+  .seg button { flex: 1; height: 38px; border-radius: 12px; font-weight: 750; font-size: 14px; color: var(--muted); }
+  .seg button.on { background: rgba(159,216,255,.16); color: var(--ice); }
+  .overview { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+  .overview .chip { padding: 10px 4px; }
+  .overview .chip b { font-size: 19px; }
+  .overview .chip span { font-size: 11px; }
+  .hl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .hlc { padding: 14px; border-radius: 18px; background: var(--card); border: 1px solid var(--border); min-width: 0; position: relative; overflow: hidden; }
+  .hlc.wide { grid-column: span 2; }
+  .hlc .hk { font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .9px; }
+  .hlc .hv { font-size: 26px; font-weight: 800; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .hlc .hn { font-size: 14px; font-weight: 650; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hlc .he { position: absolute; right: 10px; top: 10px; font-size: 22px; opacity: .85; }
+  .hlc.warm { background: linear-gradient(150deg, rgba(255,184,112,.2), rgba(255,138,101,.06)); border-color: rgba(255,184,112,.3); }
+  .hlc.warm .hv { color: var(--win); }
+  .hlc.ice .hv { color: var(--ice); }
+  .tbl.st th { cursor: pointer; white-space: nowrap; }
+  .tbl.st th.on { color: var(--ice); }
+  .tbl.st td.n { max-width: 92px; }
+  .pos { color: #9ee6b8; } .neg { color: #ffa99a; }
+  .tab .dot { position: absolute; top: 9px; right: calc(50% - 18px); width: 7px; height: 7px; border-radius: 50%; background: var(--warm2); box-shadow: 0 0 8px var(--warm2); }
+
+  /* KO bracket */
+  .kohead { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .kobadge { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; flex: none; }
+  .kobadge svg { width: 26px; height: 26px; }
+  .gold .kobadge { background: linear-gradient(135deg, rgba(246,200,106,.3), rgba(228,155,60,.15)); color: var(--gold); border: 1px solid rgba(246,200,106,.4); box-shadow: 0 0 26px rgba(246,200,106,.2); }
+  .silver .kobadge { background: linear-gradient(135deg, rgba(211,220,232,.25), rgba(143,161,184,.12)); color: var(--silver); border: 1px solid rgba(211,220,232,.35); }
+  .kotitle { font-size: 24px; font-weight: 800; }
+  .gold .kotitle { background: linear-gradient(90deg, #ffe2a3, var(--gold2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .silver .kotitle { background: linear-gradient(90deg, #ffffff, var(--silver2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .notice { padding: 12px 14px; border-radius: 14px; background: rgba(159,216,255,.08); border: 1px solid rgba(159,216,255,.18); color: #cfe9ff; font-size: 13px; margin-bottom: 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .notice svg { width: 18px; height: 18px; flex: none; margin-top: 1px; }
+
+  .bscroll { overflow-x: auto; margin: 0 -16px; padding: 0 16px 10px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .bscroll::-webkit-scrollbar { display: none; }
+  .bwrap { display: inline-block; min-width: 100%; }
+  .bhead, .bracket { display: flex; }
+  .bhead .rt { width: 156px; flex: none; font-size: 11px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; text-align: center; padding-bottom: 10px; }
+  .bhead .rt + .rt, .round + .round { margin-left: 30px; }
+  .round { width: 156px; flex: none; display: flex; flex-direction: column; }
+  .slot { flex: 1; display: flex; align-items: center; position: relative; }
+  /* connector lines */
+  .round:not(:last-child) .slot::after { content: ""; position: absolute; right: -15px; width: 15px; top: 50%; border-top: 1.5px solid var(--line); }
+  .round:not(:last-child) .slot:nth-child(odd)::before { content: ""; position: absolute; right: -15px; top: 50%; bottom: 0; border-right: 1.5px solid var(--line); }
+  .round:not(:last-child) .slot:nth-child(even)::before { content: ""; position: absolute; right: -15px; top: 0; bottom: 50%; border-right: 1.5px solid var(--line); }
+  .round:not(:last-child) .slot:only-child::before { display: none; }
+  .round:not(:first-child) .slot > .km::before { content: ""; position: absolute; left: -16px; width: 15px; top: 50%; border-top: 1.5px solid var(--line); }
+
+  .km {
+    position: relative; width: 100%;
+    border-radius: 14px; overflow: hidden;
+    background: rgba(10,17,32,.7); border: 1px solid rgba(255,255,255,.1);
+    box-shadow: 0 6px 18px rgba(0,0,0,.25);
+    text-align: left; padding: 0; display: block;
+    transition: transform .12s, border-color .2s;
+  }
+  button.km:active { transform: scale(.97); }
+  .km.playable { border-color: rgba(255,255,255,.2); }
+  .km.playable:not(.played) { box-shadow: 0 0 0 1px rgba(255,184,112,.25), 0 6px 18px rgba(0,0,0,.25); }
+  .gold .km.played { border-color: rgba(246,200,106,.35); }
+  .silver .km.played { border-color: rgba(211,220,232,.35); }
+  .ke { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 10px; font-size: 13.5px; }
+  .ke + .ke { border-top: 1px solid rgba(255,255,255,.07); }
+  .ke .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+  .ke .sd { font-size: 10px; font-weight: 800; color: var(--faint); width: 20px; flex: none; }
+  .ke .sc { font-weight: 800; font-variant-numeric: tabular-nums; min-width: 18px; text-align: right; }
+  .ke.ph .nm { color: var(--faint); font-weight: 500; font-style: italic; }
+  .ke.bye .nm { color: var(--faint); font-weight: 500; }
+  .ke.lose { opacity: .45; }
+  .gold .ke.win { background: linear-gradient(90deg, rgba(246,200,106,.16), transparent); }
+  .gold .ke.win .nm, .gold .ke.win .sc { color: #ffe2a3; }
+  .silver .ke.win { background: linear-gradient(90deg, rgba(211,220,232,.14), transparent); }
+  .silver .ke.win .nm, .silver .ke.win .sc { color: #ffffff; }
+
+  .champ { width: 100%; border-radius: 18px; padding: 14px 10px; text-align: center; border: 1px dashed rgba(255,255,255,.2); background: rgba(255,255,255,.04); }
+  .champ svg { width: 30px; height: 30px; }
+  .champ .cn { font-weight: 800; font-size: 15px; margin-top: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .champ .cl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }
+  .gold .champ.has { border: 1px solid rgba(246,200,106,.5); background: linear-gradient(160deg, rgba(246,200,106,.25), rgba(228,155,60,.08)); box-shadow: 0 0 34px rgba(246,200,106,.25); color: var(--gold); }
+  .silver .champ.has { border: 1px solid rgba(211,220,232,.45); background: linear-gradient(160deg, rgba(211,220,232,.2), rgba(143,161,184,.06)); box-shadow: 0 0 30px rgba(211,220,232,.18); color: var(--silver); }
+  .champ.has .cn { color: var(--text); }
+  .hint { text-align: center; font-size: 12px; color: var(--faint); margin-top: 6px; }
+
+  /* Bottom sheet modal */
+  .scrim { position: absolute; inset: 0; z-index: 20; background: rgba(3,7,15,.55); opacity: 0; pointer-events: none; transition: opacity .25s; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+  .scrim.show { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 21;
+    padding: 10px 18px calc(env(safe-area-inset-bottom) + 18px);
+    border-radius: 28px 28px 0 0;
+    background: linear-gradient(180deg, #1e2d4d, #131e35);
+    border-top: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 -20px 50px rgba(0,0,0,.45);
+    transform: translateY(105%); transition: transform .32s cubic-bezier(.2,.9,.25,1);
+  }
+  .sheet.show { transform: none; }
+  .grab { width: 42px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.2); margin: 0 auto 14px; }
+  .stitle { text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; }
+  .versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 18px 0; }
+  .side { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 6px; border-radius: 20px; border: 1px solid rgba(255,255,255,.08); background: rgba(0,0,0,.18); transition: border-color .2s, background .2s; min-width: 0; }
+  .side.lead { border-color: rgba(255,184,112,.45); background: rgba(255,184,112,.08); }
+  .side .sn { font-weight: 750; font-size: 16px; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side .big { font-size: 52px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+  .side .ll { font-size: 11px; font-weight: 800; color: var(--faint); text-transform: uppercase; letter-spacing: 1.2px; margin-top: -6px; }
+  .side.lead .big { color: var(--win); }
+  .steps { display: flex; gap: 8px; }
+  .step { width: 48px; height: 48px; border-radius: 15px; background: var(--card-strong); border: 1px solid var(--border); font-size: 24px; font-weight: 700; display: grid; place-items: center; }
+  .step:active { transform: scale(.92); background: rgba(255,255,255,.16); }
+  .vs { font-weight: 800; color: var(--faint); font-size: 14px; }
+  .shint { text-align: center; font-size: 13px; color: var(--muted); min-height: 18px; margin: -4px 0 12px; }
+  .shint.warn { color: #ffb3a0; }
+  .sactions { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+  .btn:disabled { filter: grayscale(.7) brightness(.7); box-shadow: none; }
+
+  .toast { position: absolute; left: 50%; bottom: 120px; z-index: 30; transform: translate(-50%, 20px); opacity: 0; padding: 12px 18px; border-radius: 14px; background: rgba(20,30,52,.95); border: 1px solid var(--border); font-size: 14px; font-weight: 600; transition: all .25s; pointer-events: none; white-space: nowrap; }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  .install { display: flex; align-items: center; gap: 12px; border-color: rgba(255,184,112,.3); background: linear-gradient(150deg, rgba(255,184,112,.14), rgba(255,138,101,.04)); }
+  .install img { width: 46px; height: 46px; border-radius: 12px; flex: none; }
+  .install .it { flex: 1; min-width: 0; font-size: 13px; color: #d6e0ef; line-height: 1.4; }
+  .install .it b { display: block; font-size: 15px; color: var(--text); margin-bottom: 2px; }
+  .install .btn { height: 42px; padding: 0 14px; font-size: 14px; }
+  .title-input { background: transparent; border: 0; border-bottom: 1px dashed rgba(255,255,255,.2); border-radius: 0; height: 40px; padding: 0 2px; font-weight: 750; font-size: 18px; }
+  .nojs { text-align: center; margin-top: 10px; border-color: rgba(255,184,112,.35); }
+  .nojs .big { font-size: 40px; }
+  .nojs h2 { font-size: 18px; margin: 8px 0 10px; color: var(--warm); }
+  .nojs p { font-size: 14px; line-height: 1.5; color: #d6e0ef; margin: 0 0 10px; text-align: left; }
+  .errbox { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 12px); z-index: 50;
+    padding: 14px; border-radius: 16px; background: #3a1620; border: 1px solid #ff8a8a; color: #ffe3e3;
+    font-size: 13px; line-height: 1.45; box-shadow: 0 12px 40px rgba(0,0,0,.5); max-height: 60%; overflow: auto; }
+  .errbox b { display: block; font-size: 15px; margin-bottom: 6px; }
+  .errbox pre { white-space: pre-wrap; word-break: break-word; margin: 8px 0; font-size: 12px; background: rgba(0,0,0,.3); padding: 8px; border-radius: 8px; }
+  .errbox button { margin-top: 4px; padding: 8px 14px; border-radius: 10px; background: rgba(255,255,255,.12); font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <canvas id="snow"></canvas>
+  <svg class="hills" viewBox="0 0 400 160" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 110 C 60 70, 120 80, 170 100 S 290 60, 400 95 L400 160 L0 160Z" fill="#1d2c4a"/>
+    <path d="M0 130 C 80 105, 150 120, 220 128 S 340 110, 400 122 L400 160 L0 160Z" fill="#16223b"/>
+  </svg>
+
+  <header>
+    <div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v20M4.9 6.5l14.2 11M19.1 6.5 4.9 17.5"/><path d="m9.5 3.5 2.5 2 2.5-2M9.5 20.5l2.5-2 2.5 2"/></svg></div>
+    <div class="htext">
+      <div class="htitle" id="htitle">Winter Cup</div>
+      <div class="hsub" id="hsub"></div>
+    </div>
+  </header>
+
+  <div class="subnav" id="subnav">
+    <button class="arrow" data-action="group-prev" aria-label="Vorherige Gruppe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+    <div class="gsel" id="gsel"></div>
+    <button class="arrow" data-action="group-next" aria-label="Nächste Gruppe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+  </div>
+
+  <!-- Static fallback: visible until the app script renders. Stays if JavaScript is disabled or fails. -->
+  <main id="view">
+    <div class="card nojs">
+      <div class="big">⚠️</div>
+      <h2>JavaScript wird nicht ausgeführt</h2>
+      <p>Diese Datei wurde in einer Vorschau oder einem einfachen HTML-Betrachter geöffnet. Die App braucht einen richtigen Browser.</p>
+      <p><b>Android:</b> Im Dateimanager lange auf <i>turnierbaum.html</i> drücken → <b>⋮ / Öffnen mit → Chrome</b>.</p>
+      <p><b>iPhone:</b> Die Datei-Vorschau kann kein JavaScript. Öffne die Datei in einer App wie „Documents by Readdle“.</p>
+    </div>
+  </main>
+
+  <nav class="tabs" id="tabs"></nav>
+
+  <div class="scrim" id="scrim" data-action="close"></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true">
+    <div class="grab"></div>
+    <div class="stitle" id="stitle">Ergebnis</div>
+    <div class="versus">
+      <div class="side" id="sideA">
+        <div class="sn" id="nameA"></div>
+        <div class="big" id="scoreA">0</div><div class="ll">Legs</div>
+        <div class="steps"><button class="step" data-action="dec" data-side="a">−</button><button class="step" data-action="inc" data-side="a">+</button></div>
+      </div>
+      <div class="vs">VS</div>
+      <div class="side" id="sideB">
+        <div class="sn" id="nameB"></div>
+        <div class="big" id="scoreB">0</div><div class="ll">Legs</div>
+        <div class="steps"><button class="step" data-action="dec" data-side="b">−</button><button class="step" data-action="inc" data-side="b">+</button></div>
+      </div>
+    </div>
+    <div class="shint" id="shint"></div>
+    <div class="sactions">
+      <button class="btn btn-ghost" data-action="clear" id="btnClear">Löschen</button>
+      <button class="btn btn-warm" data-action="save" id="btnSave">Speichern</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <input type="file" id="importFile" accept="application/json,.json" hidden>
+</div>
+
+<script>
+/* Error reporter: loaded first and kept in ES5 so it also catches syntax errors
+   of the main script in old browsers and shows them on screen. */
+(function () {
+  var shown = 0;
+  function show(msg, where) {
+    if (shown++ > 4) return;
+    var app = document.getElementById("app") || document.body;
+    var box = document.createElement("div");
+    box.className = "errbox";
+    var title = document.createElement("b");
+    title.textContent = "Fehler in der App";
+    var pre = document.createElement("pre");
+    pre.textContent = String(msg) + (where ? "\n" + where : "") + "\n\n" + navigator.userAgent;
+    var hint = document.createElement("div");
+    hint.textContent = "Bitte Screenshot machen und weiterleiten.";
+    var btn = document.createElement("button");
+    btn.textContent = "Schließen";
+    btn.onclick = function () { box.parentNode.removeChild(box); };
+    box.appendChild(title); box.appendChild(pre); box.appendChild(hint); box.appendChild(btn);
+    app.appendChild(box);
+  }
+  window.addEventListener("error", function (e) {
+    show(e.message || "Unbekannter Fehler", e.lineno ? "Zeile " + e.lineno + (e.colno ? ":" + e.colno : "") : "");
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    show(e.reason && e.reason.message ? e.reason.message : String(e.reason), "Promise");
+  });
+})();
+</script>
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Storage ----------
+  const KEY = "turnierbaum.v1";
+  const UI_KEY = "turnierbaum.ui";
+  const defaultState = () => ({ title: "Winter Cup", players: [], groupResults: {}, ko: { gold: {}, silver: {} } });
+
+  function load() {
+    try {
+      const s = JSON.parse(localStorage.getItem(KEY));
+      if (s && Array.isArray(s.players)) {
+        const d = defaultState();
+        return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) } };
+      }
+    } catch (e) { /* ignore corrupt storage */ }
+    return defaultState();
+  }
+  let state = load();
+  let ui = { tab: "players", group: "A", statScope: "all", statSort: "diff" };
+  try { ui = { ...ui, ...JSON.parse(localStorage.getItem(UI_KEY) || "{}") }; } catch (e) { /* ignore */ }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(state)); }
+    catch (e) { toast("Speichern im Browser nicht möglich"); }
+  }
+  function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* ignore */ } }
+
+  // ---------- Helpers ----------
+  const $ = (id) => document.getElementById(id);
+  const GROUPS = ["A", "B"];
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const byId = (id) => state.players.find((p) => p.id === id);
+  const nameOf = (id) => (byId(id) || { name: "?" }).name;
+  const members = (g) => state.players.filter((p) => p.group === g);
+  const pairKey = (a, b) => [a, b].sort().join("|");
+
+  const AVATAR_COLORS = ["#ffb870", "#9fd8ff", "#f6c86a", "#ff9d8a", "#b9e4c9", "#d7b8ff", "#ffd59a", "#a7c7ff"];
+  function avatarColor(name) {
+    let h = 0;
+    for (const ch of name) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  }
+
+  const ICONS = {
+    players: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 20v-1.5a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4V20"/><circle cx="9" cy="7.5" r="3.8"/><path d="M22 20v-1.5a4 4 0 0 0-3-3.85M16 3.6a3.9 3.9 0 0 1 0 7.6"/></svg>',
+    groups: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2.2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2.2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2.2"/></svg>',
+    silver: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="15" r="6"/><path d="M8.6 10.3 6 3h4l2 4.2L14 3h4l-2.6 7.3"/><path d="M12 12.5v5"/></svg>',
+    gold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 3.5h10V9a5 5 0 0 1-10 0V3.5z"/><path d="M17 5h3v2a3.5 3.5 0 0 1-3.5 3.5M7 5H4v2a3.5 3.5 0 0 0 3.5 3.5"/></svg>',
+    trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+    stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>',
+  };
+
+  let toastTimer;
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2200);
+  }
+
+  // ---------- Group stage logic ----------
+  // Round-robin via circle method; returns array of match days, each a list of [a, b].
+  function schedule(ids) {
+    if (ids.length < 2) return [];
+    const arr = [...ids];
+    if (arr.length % 2) arr.push(null);
+    const n = arr.length, days = [];
+    for (let r = 0; r < n - 1; r++) {
+      const day = [];
+      for (let i = 0; i < n / 2; i++) {
+        const a = arr[i], b = arr[n - 1 - i];
+        if (a && b) day.push(r % 2 ? [b, a] : [a, b]);
+      }
+      days.push(day);
+      arr.splice(1, 0, arr.pop());
+    }
+    return days;
+  }
+
+  // Result oriented to (a, b).
+  function groupRes(a, b) {
+    const r = state.groupResults[pairKey(a, b)];
+    if (!r) return null;
+    return r.a === a ? { sa: r.sa, sb: r.sb } : { sa: r.sb, sb: r.sa };
+  }
+
+  function standings(g) {
+    const ids = members(g).map((p) => p.id);
+    const rows = Object.fromEntries(ids.map((id) => [id, { id, name: nameOf(id), p: 0, w: 0, l: 0, pf: 0, pa: 0 }]));
+    const days = schedule(ids);
+    let total = 0, done = 0;
+    days.flat().forEach(([a, b]) => {
+      total++;
+      const r = groupRes(a, b);
+      if (!r) return;
+      done++;
+      const A = rows[a], B = rows[b];
+      A.p++; B.p++;
+      A.pf += r.sa; A.pa += r.sb; B.pf += r.sb; B.pa += r.sa;
+      if (r.sa > r.sb) { A.w++; B.l++; } else { B.w++; A.l++; }
+    });
+    const sorted = Object.values(rows).sort((x, y) =>
+      (y.w - x.w) ||
+      ((y.pf - y.pa) - (x.pf - x.pa)) ||
+      (y.pf - x.pf) ||
+      headToHead(x.id, y.id) ||
+      x.name.localeCompare(y.name, "de"));
+    return { rows: sorted, days, total, done, complete: ids.length > 0 && done === total };
+  }
+
+  function headToHead(x, y) {
+    const r = groupRes(x, y);
+    if (!r) return 0;
+    return r.sa > r.sb ? -1 : 1;
+  }
+
+  const goldCount = (n) => Math.ceil(n / 2);
+
+  // ---------- KO logic ----------
+  // Seeds interleave groups by rank (A1, B1, A2, B2, ...) so first-round pairings cross groups.
+  function seeds(kind) {
+    const per = GROUPS.map((g) => {
+      const st = standings(g);
+      const k = goldCount(st.rows.length);
+      const part = kind === "gold" ? st.rows.slice(0, k) : st.rows.slice(k);
+      const offset = kind === "gold" ? 0 : k;
+      return part.map((r, i) => ({
+        id: st.complete ? r.id : null,
+        short: g + (offset + i + 1),
+        label: `${offset + i + 1}. Gruppe ${g}`,
+      }));
+    });
+    const out = [];
+    const max = Math.max(per[0].length, per[1].length);
+    for (let i = 0; i < max; i++) {
+      if (per[0][i]) out.push(per[0][i]);
+      if (per[1][i]) out.push(per[1][i]);
+    }
+    return out;
+  }
+
+  // Standard bracket positions, e.g. 8 -> [1,8,4,5,2,7,3,6]
+  function seedOrder(size) {
+    let order = [1];
+    while (order.length < size) {
+      const n = order.length * 2;
+      order = order.flatMap((s) => [s, n + 1 - s]);
+    }
+    return order;
+  }
+
+  function roundName(matchCount, r) {
+    return ({ 1: "Finale", 2: "Halbfinale", 4: "Viertelfinale", 8: "Achtelfinale" })[matchCount] || `Runde ${r + 1}`;
+  }
+  function roundShort(matchCount, r) {
+    return ({ 1: "F", 2: "HF", 4: "VF", 8: "AF" })[matchCount] || `R${r + 1}`;
+  }
+
+  function bracket(kind) {
+    const sd = seeds(kind);
+    const n = sd.length;
+    const groupsDone = GROUPS.every((g) => standings(g).complete);
+    if (n < 2) return { n, rounds: [], champion: n === 1 && sd[0].id ? sd[0] : null, groupsDone };
+    let size = 1;
+    while (size < n) size *= 2;
+    const res = state.ko[kind];
+    const rounds = [];
+    let entrants = seedOrder(size).map((s) => sd[s - 1] || { bye: true });
+    let r = 0;
+    while (entrants.length > 1) {
+      const count = entrants.length / 2;
+      const matches = [], next = [];
+      for (let i = 0; i < count; i++) {
+        const a = entrants[2 * i], b = entrants[2 * i + 1];
+        const key = `r${r}m${i}`;
+        const m = { key, a, b, winner: null, result: null, playable: false };
+        if (a.bye) m.winner = b;
+        else if (b.bye) m.winner = a;
+        else if (a.id && b.id) {
+          m.playable = true;
+          const st = res[key];
+          if (st && st.a === a.id && st.b === b.id) {
+            m.result = st;
+            m.winner = st.sa > st.sb ? a : b;
+          }
+        }
+        matches.push(m);
+        next.push(m.winner || { id: null, label: `Sieger ${roundShort(count, r)} ${i + 1}` });
+      }
+      rounds.push({ name: roundName(count, r), matches });
+      entrants = next;
+      r++;
+    }
+    const champ = entrants[0];
+    return { n, rounds, champion: champ && champ.id ? champ : null, groupsDone };
+  }
+
+  // ---------- Rendering ----------
+  const TABS = [
+    { id: "players", label: "Teilnehmer" },
+    { id: "groups", label: "Gruppen" },
+    { id: "silver", label: "Silber" },
+    { id: "gold", label: "Gold" },
+    { id: "stats", label: "Statistik" },
+  ];
+
+  function render() {
+    $("htitle").textContent = state.title || "Winter Cup";
+    document.title = (state.title || "Winter Cup") + " – Turnierbaum";
+    renderTabs();
+    const v = $("view");
+    if (ui.tab === "players") { $("hsub").textContent = "Teilnehmer & Einstellungen"; v.innerHTML = viewPlayers(); }
+    else if (ui.tab === "groups") { $("hsub").textContent = "Gruppenphase · jeder gegen jeden"; v.innerHTML = viewGroup(ui.group); }
+    else if (ui.tab === "stats") { $("hsub").textContent = "Statistik · Legs & Bestwerte"; v.innerHTML = viewStats(); }
+    else { $("hsub").textContent = ui.tab === "gold" ? "KO-Runde der oberen Hälfte" : "KO-Runde der unteren Hälfte"; v.innerHTML = viewKo(ui.tab); }
+    $("subnav").classList.toggle("show", ui.tab === "groups");
+    $("gsel").innerHTML = GROUPS.map((g) => `<button class="${g}${g === ui.group ? " on" : ""}" data-action="group-set" data-g="${g}">Gruppe ${g}</button>`).join("");
+    document.querySelector('[data-action="group-prev"]').disabled = ui.group === GROUPS[0];
+    document.querySelector('[data-action="group-next"]').disabled = ui.group === GROUPS[GROUPS.length - 1];
+  }
+
+  function renderTabs() {
+    const groupsOpen = GROUPS.some((g) => { const s = standings(g); return s.total > s.done; });
+    $("tabs").innerHTML = TABS.map((t) => `
+      <button class="tab${t.id === ui.tab ? " on" : ""}" data-action="tab" data-tab="${t.id}">
+        ${ICONS[t.id]}<span>${t.label}</span>
+        ${t.id === "groups" && groupsOpen && ui.tab !== "groups" ? '<i class="dot"></i>' : ""}
+      </button>`).join("");
+  }
+
+  function viewPlayers() {
+    const ps = state.players;
+    const cnt = (g) => members(g).length;
+    const list = ps.length
+      ? `<ul class="plist">${ps.map((p) => `
+          <li class="pitem">
+            <div class="avatar" style="background:${avatarColor(p.name)}">${esc(p.name.trim().charAt(0).toUpperCase() || "?")}</div>
+            <div class="pname">${esc(p.name)}</div>
+            <button class="gpill ${p.group}" data-action="toggle-group" data-id="${p.id}" aria-label="Gruppe wechseln">${p.group}</button>
+            <button class="iconbtn" data-action="del-player" data-id="${p.id}" aria-label="Entfernen">${ICONS.trash}</button>
+          </li>`).join("")}</ul>`
+      : `<div class="empty"><div class="big">☃️</div>Noch niemand dabei.<br>Füge oben die ersten Teilnehmer hinzu.</div>`;
+    return `
+      <div class="card">
+        <h3>Turniername</h3>
+        <input class="input title-input" id="titleInput" value="${esc(state.title)}" maxlength="40" placeholder="Winter Cup">
+      </div>
+      <div class="card">
+        <h3>Teilnehmer hinzufügen</h3>
+        <form class="row" id="addForm" autocomplete="off">
+          <input class="input" id="nameInput" placeholder="Name eingeben…" maxlength="28" enterkeyhint="done">
+          <button class="btn btn-warm" type="submit" aria-label="Hinzufügen">${ICONS.plus}</button>
+        </form>
+      </div>
+      <div class="chips">
+        <div class="chip"><b>${ps.length}</b><span>Gesamt</span></div>
+        <div class="chip"><b style="color:var(--ice)">${cnt("A")}</b><span>Gruppe A</span></div>
+        <div class="chip"><b style="color:var(--warm)">${cnt("B")}</b><span>Gruppe B</span></div>
+      </div>
+      <div class="card">
+        <h3>Teilnehmer <span class="small" style="text-transform:none;letter-spacing:0;font-weight:600">Tippe A/B zum Wechseln</span></h3>
+        ${list}
+        ${ps.length >= 2 ? `<button class="btn btn-ghost btn-block" style="margin-top:12px" data-action="shuffle">${ICONS.shuffle} Gruppen zufällig auslosen</button>` : ""}
+      </div>
+      ${installCard()}
+      <div class="card">
+        <h3>Daten</h3>
+        <div class="btn-grid">
+          <button class="btn btn-ghost" data-action="export">Export</button>
+          <button class="btn btn-ghost" data-action="import">Import</button>
+        </div>
+        <button class="btn btn-danger btn-block" style="margin-top:10px" data-action="reset">Turnier zurücksetzen</button>
+        <p class="small muted" style="margin:12px 2px 0">Alles wird nur lokal in diesem Browser gespeichert.</p>
+      </div>`;
+  }
+
+  function viewGroup(g) {
+    const st = standings(g);
+    const n = st.rows.length;
+    const k = goldCount(n);
+    if (n === 0) {
+      return `<div class="ghead"><div class="gtitle ${g}">Gruppe <span class="tag">${g}</span></div></div>
+        <div class="card"><div class="empty"><div class="big">❄️</div>Diese Gruppe ist noch leer.<br>Füge im Tab „Teilnehmer“ Spieler hinzu.</div></div>`;
+    }
+    const pct = st.total ? Math.round((st.done / st.total) * 100) : 100;
+    const table = `
+      <table class="tbl">
+        <thead><tr><th>#</th><th>Name</th><th>Sp</th><th>S</th><th>N</th><th>Legs</th><th>Diff</th></tr></thead>
+        <tbody>${st.rows.map((r, i) => {
+          const diff = r.pf - r.pa;
+          return `<tr class="${i < k ? "q-gold" : "q-silver"}">
+            <td class="rk"><span class="rkb">${i + 1}</span></td>
+            <td class="n">${esc(r.name)}</td>
+            <td>${r.p}</td><td class="pts">${r.w}</td><td>${r.l}</td>
+            <td>${r.pf}:${r.pa}</td>
+            <td class="${diff > 0 ? "pos" : diff < 0 ? "neg" : ""}">${diff > 0 ? "+" + diff : diff}</td></tr>`;
+        }).join("")}</tbody>
+      </table>
+      <div class="legend"><span><i style="background:var(--gold)"></i>Goldrunde</span><span><i style="background:var(--silver)"></i>Silberrunde</span></div>`;
+
+    // Flat list; schedule order keeps rest periods spread evenly.
+    const all = st.days.flat();
+    const matches = all.length
+      ? all.map(([a, b]) => {
+            const r = groupRes(a, b);
+            const aw = r && r.sa > r.sb, bw = r && r.sb > r.sa;
+            return `<button class="gm${r ? " played" : ""}" data-action="open-group" data-a="${a}" data-b="${b}">
+              <span class="pa ${r ? (aw ? "wins" : "lose") : ""}">${esc(nameOf(a))}</span>
+              <span class="score ${r ? "done" : "open"}">${r ? `${r.sa} : ${r.sb}` : "EINTRAGEN"}</span>
+              <span class="pb ${r ? (bw ? "wins" : "lose") : ""}">${esc(nameOf(b))}</span>
+            </button>`;
+          }).join("")
+      : `<div class="empty">Mindestens zwei Spieler nötig.</div>`;
+
+    return `
+      <div class="ghead">
+        <div class="gtitle ${g}">Gruppe <span class="tag">${g}</span></div>
+        <div class="progress">${st.done} / ${st.total} Spiele<div class="bar"><i style="width:${pct}%"></i></div></div>
+      </div>
+      <div class="card"><h3>Tabelle</h3>${table}</div>
+      <div class="card"><h3>Spiele</h3>${matches}</div>`;
+  }
+
+  function entrantRow(e, score, cls) {
+    let name, extra = "";
+    if (e.bye) { name = "Freilos"; extra = " bye"; }
+    else if (e.id) name = esc(nameOf(e.id));
+    else { name = esc(e.label); extra = " ph"; }
+    return `<div class="ke${extra}${cls ? " " + cls : ""}">
+      ${e.short ? `<span class="sd">${esc(e.short)}</span>` : `<span class="sd"></span>`}
+      <span class="nm">${name}</span>
+      <span class="sc">${score ?? ""}</span>
+    </div>`;
+  }
+
+  function viewKo(kind) {
+    const b = bracket(kind);
+    const isGold = kind === "gold";
+    const head = `
+      <div class="kohead">
+        <div class="kobadge">${ICONS[kind]}</div>
+        <div><div class="kotitle">${isGold ? "Goldrunde" : "Silberrunde"}</div>
+        <div class="small muted">${b.n} Teilnehmer · ${isGold ? "obere" : "untere"} Hälfte jeder Gruppe</div></div>
+      </div>`;
+    if (b.n < 2) {
+      const msg = b.n === 1 && b.champion
+        ? `Nur ein Teilnehmer – <b>${esc(nameOf(b.champion.id))}</b> gewinnt kampflos. 🏆`
+        : "Noch zu wenige Teilnehmer für einen KO-Baum.";
+      return `<div class="${kind}">${head}<div class="card"><div class="empty"><div class="big">${isGold ? "🏆" : "🥈"}</div>${msg}</div></div></div>`;
+    }
+    const notice = b.groupsDone ? "" : `<div class="notice">${ICONS.info}<span>Der Baum füllt sich automatisch, sobald alle Spiele in Gruppe A und B eingetragen sind.</span></div>`;
+    const firstCount = b.rounds[0].matches.length;
+    const slotH = 86;
+    const rounds = b.rounds.map((rd) => `
+      <div class="round">${rd.matches.map((m) => {
+        const r = m.result;
+        const aCls = m.winner && !m.a.bye && !m.b.bye ? (m.winner === m.a ? "win" : "lose") : (m.winner === m.a && m.b.bye ? "win" : "");
+        const bCls = m.winner && !m.a.bye && !m.b.bye ? (m.winner === m.b ? "win" : "lose") : (m.winner === m.b && m.a.bye ? "win" : "");
+        const inner = entrantRow(m.a, r ? r.sa : "", aCls) + entrantRow(m.b, r ? r.sb : "", bCls);
+        const cls = `km${m.playable ? " playable" : ""}${r ? " played" : ""}`;
+        return `<div class="slot">${m.playable
+          ? `<button class="${cls}" data-action="open-ko" data-kind="${kind}" data-key="${m.key}" data-a="${m.a.id}" data-b="${m.b.id}" data-round="${esc(rd.name)}">${inner}</button>`
+          : `<div class="${cls}">${inner}</div>`}</div>`;
+      }).join("")}</div>`).join("");
+    const champ = b.champion;
+    const champCol = `<div class="round"><div class="slot">
+      <div class="champ${champ ? " has" : ""}">${ICONS[kind]}
+        <div class="cn">${champ ? esc(nameOf(champ.id)) : "?"}</div>
+        <div class="cl">${isGold ? "Goldsieger" : "Silbersieger"}</div>
+      </div></div></div>`;
+    return `<div class="${kind}">${head}${notice}
+      <div class="bscroll"><div class="bwrap">
+        <div class="bhead">${b.rounds.map((rd) => `<div class="rt">${rd.name}</div>`).join("")}<div class="rt">${isGold ? "Champion" : "Sieger"}</div></div>
+        <div class="bracket" style="height:${firstCount * slotH}px">${rounds}${champCol}</div>
+      </div></div>
+      ${b.rounds.length > 1 ? `<div class="hint">← wischen für weitere Runden →</div>` : ""}
+    </div>`;
+  }
+
+  // ---------- Statistics ----------
+  // Collects all valid, played matches for the given scope ("all" | "group" | "ko").
+  function playedMatches(scope) {
+    const out = [];
+    let open = 0;
+    if (scope !== "ko") {
+      GROUPS.forEach((g) => {
+        schedule(members(g).map((p) => p.id)).flat().forEach(([a, b]) => {
+          const r = groupRes(a, b);
+          if (r) out.push({ a, b, sa: r.sa, sb: r.sb, phase: `Gruppe ${g}` });
+          else open++;
+        });
+      });
+    }
+    if (scope !== "group") {
+      ["gold", "silver"].forEach((kind) => {
+        bracket(kind).rounds.forEach((rd) => rd.matches.forEach((m) => {
+          if (m.result) out.push({ a: m.a.id, b: m.b.id, sa: m.result.sa, sb: m.result.sb, phase: `${kind === "gold" ? "Gold" : "Silber"} · ${rd.name}` });
+          else if (m.playable) open++;
+        }));
+      });
+    }
+    return { matches: out, open };
+  }
+
+  function playerStats(matches) {
+    const rows = Object.fromEntries(state.players.map((p) => [p.id, { id: p.id, name: p.name, p: 0, w: 0, l: 0, lf: 0, la: 0, zero: 0 }]));
+    matches.forEach((m) => {
+      const A = rows[m.a], B = rows[m.b];
+      if (!A || !B) return;
+      A.p++; B.p++;
+      A.lf += m.sa; A.la += m.sb; B.lf += m.sb; B.la += m.sa;
+      if (m.sa > m.sb) { A.w++; B.l++; if (m.sb === 0) A.zero++; }
+      else { B.w++; A.l++; if (m.sa === 0) B.zero++; }
+    });
+    return Object.values(rows).map((r) => ({ ...r, diff: r.lf - r.la, rate: r.p ? Math.round((r.w / r.p) * 100) : 0 }));
+  }
+
+  const STAT_COLS = [
+    { k: "p", t: "Sp" }, { k: "w", t: "S" }, { k: "l", t: "N" },
+    { k: "legs", t: "Legs" }, { k: "diff", t: "Diff" }, { k: "rate", t: "%" },
+  ];
+
+  function viewStats() {
+    const scope = ui.statScope;
+    const { matches, open } = playedMatches(scope);
+    const rows = playerStats(matches);
+    const scopes = [["all", "Gesamt"], ["group", "Gruppen"], ["ko", "KO"]];
+    const seg = `<div class="seg">${scopes.map(([k, t]) => `<button class="${k === scope ? "on" : ""}" data-action="stat-scope" data-s="${k}">${t}</button>`).join("")}</div>`;
+
+    if (!state.players.length) {
+      return seg + `<div class="card"><div class="empty"><div class="big">📊</div>Noch keine Teilnehmer.</div></div>`;
+    }
+
+    const totalLegs = matches.reduce((s, m) => s + m.sa + m.sb, 0);
+    const overview = `<div class="overview">
+      <div class="chip"><b>${matches.length}</b><span>Gespielt</span></div>
+      <div class="chip"><b>${open}</b><span>Offen</span></div>
+      <div class="chip"><b>${totalLegs}</b><span>Legs</span></div>
+      <div class="chip"><b>${matches.length ? (totalLegs / matches.length).toFixed(1).replace(".", ",") : "–"}</b><span>Ø Legs</span></div>
+    </div>`;
+
+    let highlights = "";
+    if (matches.length) {
+      const active = rows.filter((r) => r.p > 0);
+      const best = (fn) => active.reduce((x, y) => (fn(y) > fn(x) ? y : x));
+      const bDiff = best((r) => r.diff * 1000 + r.lf);
+      const bWins = best((r) => r.w * 1000 + r.diff);
+      const bZero = best((r) => r.zero * 1000 + r.diff);
+      const margin = (m) => Math.abs(m.sa - m.sb);
+      const big = matches.reduce((x, y) => (margin(y) > margin(x) || (margin(y) === margin(x) && Math.max(y.sa, y.sb) > Math.max(x.sa, x.sb)) ? y : x));
+      const close = matches.reduce((x, y) => (margin(y) < margin(x) || (margin(y) === margin(x) && y.sa + y.sb > x.sa + x.sb) ? y : x));
+      const mText = (m) => {
+        const aw = m.sa > m.sb;
+        return `<b>${esc(nameOf(aw ? m.a : m.b))}</b> <span class="muted">vs</span> ${esc(nameOf(aw ? m.b : m.a))}`;
+      };
+      const mScore = (m) => `${Math.max(m.sa, m.sb)}:${Math.min(m.sa, m.sb)}`;
+      const sign = (n) => (n > 0 ? "+" + n : String(n));
+      highlights = `<div class="hl">
+        <div class="hlc warm"><span class="he">🎯</span><div class="hk">Beste Leg-Diff</div><div class="hv">${sign(bDiff.diff)}</div><div class="hn">${esc(bDiff.name)}</div></div>
+        <div class="hlc ice"><span class="he">🔥</span><div class="hk">Meiste Siege</div><div class="hv">${bWins.w}</div><div class="hn">${esc(bWins.name)}</div></div>
+        <div class="hlc"><span class="he">💪</span><div class="hk">Höchster Sieg</div><div class="hv">${mScore(big)}</div><div class="hn">${mText(big)}</div></div>
+        <div class="hlc"><span class="he">⚖️</span><div class="hk">Engstes Spiel</div><div class="hv">${mScore(close)}</div><div class="hn">${mText(close)}</div></div>
+        <div class="hlc wide"><span class="he">🧊</span><div class="hk">Meiste Zu-Null-Siege</div><div class="hv">${bZero.zero}</div><div class="hn">${bZero.zero ? esc(bZero.name) : "Noch keiner"}</div></div>
+      </div>`;
+    }
+
+    const sk = ui.statSort;
+    const val = (r) => (sk === "legs" ? r.lf : r[sk]);
+    const sorted = [...rows].sort((x, y) => (sk === "l" ? val(x) - val(y) : val(y) - val(x)) || (y.diff - x.diff) || (y.lf - x.lf) || x.name.localeCompare(y.name, "de"));
+    const table = `<div class="card"><h3>Rangliste <span class="small" style="text-transform:none;letter-spacing:0;font-weight:600">Spalte antippen zum Sortieren</span></h3>
+      <table class="tbl st">
+        <thead><tr><th>#</th><th>Name</th>${STAT_COLS.map((c) => `<th class="${c.k === sk ? "on" : ""}" data-action="stat-sort" data-k="${c.k}">${c.t}</th>`).join("")}</tr></thead>
+        <tbody>${sorted.map((r, i) => `<tr>
+          <td class="rk">${i + 1}</td>
+          <td class="n">${esc(r.name)}</td>
+          <td>${r.p}</td><td class="pts">${r.w}</td><td>${r.l}</td>
+          <td>${r.lf}:${r.la}</td>
+          <td class="${r.diff > 0 ? "pos" : r.diff < 0 ? "neg" : ""}"><b>${r.diff > 0 ? "+" + r.diff : r.diff}</b></td>
+          <td>${r.p ? r.rate : "–"}</td></tr>`).join("")}</tbody>
+      </table></div>`;
+
+    const empty = matches.length ? "" : `<div class="notice">${ICONS.info}<span>Sobald Ergebnisse eingetragen sind, erscheinen hier Bestwerte und Leg-Statistiken.</span></div>`;
+    return seg + overview + empty + highlights + table;
+  }
+
+  // ---------- Result sheet ----------
+  let edit = null;
+
+  function openSheet(ctx) {
+    edit = ctx;
+    $("stitle").textContent = ctx.title;
+    $("nameA").textContent = nameOf(ctx.a);
+    $("nameB").textContent = nameOf(ctx.b);
+    $("btnClear").style.display = ctx.existing ? "" : "none";
+    updateSheet();
+    $("scrim").classList.add("show");
+    $("sheet").classList.add("show");
+  }
+  function closeSheet() {
+    $("scrim").classList.remove("show");
+    $("sheet").classList.remove("show");
+    edit = null;
+  }
+  function updateSheet() {
+    $("scoreA").textContent = edit.sa;
+    $("scoreB").textContent = edit.sb;
+    $("sideA").classList.toggle("lead", edit.sa > edit.sb);
+    $("sideB").classList.toggle("lead", edit.sb > edit.sa);
+    const draw = edit.sa === edit.sb;
+    const h = $("shint");
+    h.classList.toggle("warn", draw && (edit.sa > 0));
+    h.textContent = draw ? (edit.sa > 0 ? "Kein Unentschieden möglich – es braucht einen Sieger." : "Gewonnene Legs mit + / − einstellen")
+      : `Sieger: ${nameOf(edit.sa > edit.sb ? edit.a : edit.b)}`;
+    $("btnSave").disabled = draw;
+  }
+  function saveSheet() {
+    if (!edit || edit.sa === edit.sb) return;
+    const rec = { a: edit.a, b: edit.b, sa: edit.sa, sb: edit.sb };
+    if (edit.type === "group") state.groupResults[pairKey(edit.a, edit.b)] = rec;
+    else state.ko[edit.type][edit.key] = rec;
+    save();
+    closeSheet();
+    render();
+    toast("Ergebnis gespeichert ✨");
+  }
+  function clearSheet() {
+    if (!edit) return;
+    if (edit.type === "group") delete state.groupResults[pairKey(edit.a, edit.b)];
+    else delete state.ko[edit.type][edit.key];
+    save();
+    closeSheet();
+    render();
+    toast("Ergebnis gelöscht");
+  }
+
+  // ---------- Actions ----------
+  function addPlayer(name) {
+    name = name.trim();
+    if (!name) return;
+    if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast("Name existiert bereits"); return; }
+    const g = members("A").length <= members("B").length ? "A" : "B";
+    state.players.push({ id: uid(), name, group: g });
+    save();
+    render();
+    const inp = $("nameInput");
+    if (inp) inp.focus();
+  }
+
+  const hasGroupResults = (id) => Object.keys(state.groupResults).some((k) => k.split("|").includes(id));
+  const anyResults = () => Object.keys(state.groupResults).length > 0 || Object.keys(state.ko.gold).length > 0 || Object.keys(state.ko.silver).length > 0;
+
+  function removePlayerResults(id) {
+    for (const k of Object.keys(state.groupResults)) if (k.split("|").includes(id)) delete state.groupResults[k];
+  }
+
+  function shuffleGroups() {
+    if (anyResults() && !confirm("Neu auslosen löscht alle eingetragenen Ergebnisse. Fortfahren?")) return;
+    const arr = [...state.players];
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
+    arr.forEach((p, i) => { p.group = i % 2 ? "B" : "A"; });
+    state.groupResults = {};
+    state.ko = { gold: {}, silver: {} };
+    save();
+    render();
+    toast("Gruppen neu ausgelost 🎲");
+  }
+
+  function exportData() {
+    const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `turnier-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+
+  $("importFile").addEventListener("change", (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const s = JSON.parse(reader.result);
+        if (!s || !Array.isArray(s.players)) throw new Error("invalid");
+        const d = defaultState();
+        state = { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) } };
+        save();
+        render();
+        toast("Daten importiert");
+      } catch (err) { toast("Datei ungültig"); }
+      e.target.value = "";
+    };
+    reader.readAsText(f);
+  });
+
+  function setGroup(g) {
+    if (!GROUPS.includes(g)) return;
+    ui.group = g;
+    saveUi();
+    render();
+    $("view").scrollTop = 0;
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const act = el.dataset.action;
+    switch (act) {
+      case "tab":
+        ui.tab = el.dataset.tab; saveUi(); render(); $("view").scrollTop = 0; break;
+      case "group-set": setGroup(el.dataset.g); break;
+      case "stat-scope": ui.statScope = el.dataset.s; saveUi(); render(); break;
+      case "stat-sort": ui.statSort = el.dataset.k; saveUi(); render(); break;
+      case "group-prev": setGroup(GROUPS[GROUPS.indexOf(ui.group) - 1]); break;
+      case "group-next": setGroup(GROUPS[GROUPS.indexOf(ui.group) + 1]); break;
+      case "toggle-group": {
+        const p = byId(el.dataset.id);
+        if (!p) break;
+        if (hasGroupResults(p.id) && !confirm(`${p.name} hat schon Ergebnisse. Beim Gruppenwechsel werden diese gelöscht. Fortfahren?`)) break;
+        removePlayerResults(p.id);
+        p.group = p.group === "A" ? "B" : "A";
+        save(); render(); break;
+      }
+      case "del-player": {
+        const p = byId(el.dataset.id);
+        if (!p) break;
+        if (hasGroupResults(p.id) && !confirm(`${p.name} wirklich entfernen? Zugehörige Ergebnisse werden gelöscht.`)) break;
+        removePlayerResults(p.id);
+        state.players = state.players.filter((x) => x.id !== p.id);
+        save(); render(); break;
+      }
+      case "shuffle": shuffleGroups(); break;
+      case "export": exportData(); break;
+      case "import": $("importFile").click(); break;
+      case "reset":
+        if (confirm("Wirklich das komplette Turnier löschen? Das kann nicht rückgängig gemacht werden.")) {
+          state = defaultState(); save(); render(); toast("Turnier zurückgesetzt");
+        }
+        break;
+      case "open-group": {
+        const a = el.dataset.a, b = el.dataset.b;
+        const r = groupRes(a, b);
+        openSheet({ type: "group", a, b, sa: r ? r.sa : 0, sb: r ? r.sb : 0, existing: !!r, title: `Gruppe ${ui.group}` });
+        break;
+      }
+      case "open-ko": {
+        const kind = el.dataset.kind, key = el.dataset.key, a = el.dataset.a, b = el.dataset.b;
+        const st = state.ko[kind][key];
+        const r = st && st.a === a && st.b === b ? st : null;
+        openSheet({ type: kind, key, a, b, sa: r ? r.sa : 0, sb: r ? r.sb : 0, existing: !!r,
+          title: `${kind === "gold" ? "Gold" : "Silber"} · ${el.dataset.round}` });
+        break;
+      }
+      case "inc": if (edit) { edit[el.dataset.side === "a" ? "sa" : "sb"]++; updateSheet(); } break;
+      case "dec": if (edit) { const k = el.dataset.side === "a" ? "sa" : "sb"; edit[k] = Math.max(0, edit[k] - 1); updateSheet(); } break;
+      case "save": saveSheet(); break;
+      case "clear": clearSheet(); break;
+      case "close": closeSheet(); break;
+    }
+  });
+
+  document.addEventListener("submit", (e) => {
+    if (e.target.id === "addForm") {
+      e.preventDefault();
+      addPlayer($("nameInput").value);
+    }
+  });
+
+  document.addEventListener("input", (e) => {
+    if (e.target.id === "titleInput") {
+      state.title = e.target.value;
+      $("htitle").textContent = state.title || "Winter Cup";
+      save();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && edit) closeSheet(); });
+
+  // Swipe left/right in the groups tab to switch groups.
+  let touchX = null, touchY = null;
+  $("view").addEventListener("touchstart", (e) => {
+    if (ui.tab !== "groups") return;
+    touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+  }, { passive: true });
+  $("view").addEventListener("touchend", (e) => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+    touchX = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      const i = GROUPS.indexOf(ui.group) + (dx < 0 ? 1 : -1);
+      if (GROUPS[i]) setGroup(GROUPS[i]);
+    }
+  }, { passive: true });
+
+  // ---------- Snowfall ----------
+  (function snow() {
+    const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const cv = $("snow"), ctx = cv.getContext("2d");
+    let w, h, flakes = [];
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    function resize() {
+      const r = $("app").getBoundingClientRect();
+      w = r.width; h = r.height;
+      cv.width = w * dpr; cv.height = h * dpr;
+      cv.style.width = w + "px"; cv.style.height = h + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const count = Math.round((w * h) / 9000);
+      flakes = Array.from({ length: count }, () => mk(true));
+    }
+    function mk(any) {
+      const z = Math.random();
+      return { x: Math.random() * w, y: any ? Math.random() * h : -10, r: 0.6 + z * 2.2, s: 0.2 + z * 0.7, d: Math.random() * Math.PI * 2, o: 0.25 + z * 0.55 };
+    }
+    function tick() {
+      ctx.clearRect(0, 0, w, h);
+      for (const f of flakes) {
+        f.d += 0.01;
+        f.y += f.s;
+        f.x += Math.sin(f.d) * 0.3;
+        if (f.y > h + 5) Object.assign(f, mk(false));
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(235,244,255,${f.o})`;
+        ctx.fill();
+      }
+      if (!reduce) requestAnimationFrame(tick);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+    tick();
+  })();
+
+  // ---------- PWA ----------
+  const isHttp = location.protocol === "https:" || location.protocol === "http:";
+  const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  let installPrompt = null;
+
+  function installCard() {
+    if (!isHttp || isStandalone()) return "";
+    let text, action = "";
+    if (installPrompt) {
+      text = "Mit Icon auf dem Startbildschirm, im Vollbild und offline nutzbar.";
+      action = `<button class="btn btn-warm" data-action="install">Installieren</button>`;
+    } else if (isIos) {
+      text = "In Safari unten auf <b style=\"display:inline\">Teilen</b> tippen und dann „Zum Home-Bildschirm“ wählen.";
+    } else {
+      text = "Im Browsermenü ⋮ „App installieren“ bzw. „Zum Startbildschirm hinzufügen“ wählen.";
+    }
+    return `<div class="card install"><img src="icons/icon-192.png" alt=""><div class="it"><b>Als App installieren</b>${text}</div>${action}</div>`;
+  }
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    installPrompt = e;
+    if (ui.tab === "players") render();
+  });
+  window.addEventListener("appinstalled", () => {
+    installPrompt = null;
+    toast("App installiert ❄️");
+    render();
+  });
+  document.addEventListener("click", async (e) => {
+    if (!e.target.closest('[data-action="install"]') || !installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    render();
+  });
+
+  if (isHttp && "serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* offline cache unavailable; app still works */ });
+  }
+  // Ask the browser to keep our data (best effort, not guaranteed).
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+
+  render();
+})();
+</script>
+</body>
+</html>
