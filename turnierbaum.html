@@ -75,9 +75,34 @@
     box-shadow: 0 0 24px rgba(255,170,100,.25);
   }
   .logo svg { width: 24px; height: 24px; color: var(--warm); }
-  .htext { min-width: 0; }
+  .htext { min-width: 0; flex: 1; }
+  .hright { display: flex; align-items: center; gap: 8px; flex: none; }
+  .live { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 10px; font-size: 12px; font-weight: 750; white-space: nowrap; border: 1px solid var(--border); background: rgba(0,0,0,.2); }
+  .live::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .live.on { color: #8ee6b0; border-color: rgba(142,230,176,.3); }
+  .live.on::before { box-shadow: 0 0 8px #8ee6b0; animation: pulse 2s infinite; }
+  .live.wait { color: var(--warm); }
+  .live.off { color: #ffa99a; border-color: rgba(255,169,154,.3); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .lockbtn { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; background: var(--card-strong); border: 1px solid var(--border); color: var(--muted); }
+  .lockbtn svg { width: 18px; height: 18px; }
+  .lockbtn.admin { color: var(--warm); border-color: rgba(255,184,112,.4); background: rgba(255,184,112,.12); }
+  .viewer-card { display: flex; gap: 12px; align-items: center; font-size: 13px; color: #d6e0ef; line-height: 1.4; border-color: rgba(142,230,176,.25); }
+  .viewer-card svg { width: 26px; height: 26px; color: #8ee6b0; flex: none; }
+  .viewer-card b { display: block; font-size: 15px; color: var(--text); }
+  body.viewer .gm, body.viewer .km { cursor: default; }
+  body.viewer .gm:active, body.viewer button.km:active { transform: none; }
+  .ptitle { text-align: center; font-size: 19px; font-weight: 800; margin: 2px 0 6px; }
+  .ptext { text-align: center; font-size: 14px; color: var(--muted); margin: 0 0 16px; line-height: 1.45; }
+  .pin { width: 100%; height: 60px; text-align: center; font-size: 28px; letter-spacing: 12px; font-weight: 800; border-radius: 18px; border: 1px solid var(--border); background: rgba(0,0,0,.25); outline: none; margin-bottom: 8px; }
+  .pin:focus { border-color: rgba(255,184,112,.6); }
+  .perr { text-align: center; color: #ffb3a0; font-size: 13px; min-height: 18px; margin-bottom: 10px; }
+  .pstack { display: grid; gap: 10px; }
+  .qrbox { background: #fff; border-radius: 22px; padding: 16px; width: min(72vw, 280px); margin: 0 auto 14px; box-shadow: 0 0 40px rgba(255,184,112,.25); }
+  .qrbox canvas, .qrbox img { display: block; width: 100%; height: auto; image-rendering: pixelated; }
+  .qrurl { text-align: center; font-size: 12px; color: var(--muted); word-break: break-all; margin-bottom: 14px; }
   .htitle { font-size: 21px; font-weight: 800; letter-spacing: -.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hsub { font-size: 13px; color: var(--muted); margin-top: 1px; }
+  .hsub { font-size: 13px; color: var(--muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   main {
     position: relative; z-index: 1;
@@ -373,6 +398,10 @@
       <div class="htitle" id="htitle">Winter Cup</div>
       <div class="hsub" id="hsub"></div>
     </div>
+    <div class="hright">
+      <span class="live wait" id="live" style="display:none"></span>
+      <button class="lockbtn" id="lockBtn" data-action="admin-menu" style="display:none" aria-label="Als Admin anmelden"></button>
+    </div>
   </header>
 
   <div class="subnav" id="subnav">
@@ -416,6 +445,13 @@
       <button class="btn btn-ghost" data-action="clear" id="btnClear">Löschen</button>
       <button class="btn btn-warm" data-action="save" id="btnSave">Speichern</button>
     </div>
+  </div>
+
+  <!-- Generic panel sheet: PIN login, admin menu, viewer QR code -->
+  <div class="scrim" id="pscrim" data-action="panel-close"></div>
+  <div class="sheet" id="panel" role="dialog" aria-modal="true">
+    <div class="grab"></div>
+    <div id="panelBody"></div>
   </div>
 
   <div class="toast" id="toast"></div>
@@ -475,9 +511,181 @@
   let ui = { tab: "players", group: "A", statScope: "all", statSort: "diff" };
   try { ui = { ...ui, ...JSON.parse(localStorage.getItem(UI_KEY) || "{}") }; } catch (e) { /* ignore */ }
 
+  // ---------- Live sync (Supabase) ----------
+  // The publishable/anon key is designed to be public; writes are protected by the admin PIN
+  // inside the database function save_state (see docs/supabase-setup.sql).
+  const SUPABASE_URL = "https://yidfjqhoeotzmixvhhyh.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_8MyuBwIPfTByAcoeIaUnjw_PhTWoel5";
+  const TOURNAMENT_ID = new URLSearchParams(location.search).get("t") || "main";
+  const LIVE = !!(SUPABASE_URL && SUPABASE_KEY);
+  const ADMIN_KEY = "turnierbaum.admin." + TOURNAMENT_ID;
+  const POLL_MS = 3000;
+
+  let adminPin = null;
+  try { adminPin = localStorage.getItem(ADMIN_KEY); } catch (e) { /* ignore */ }
+  // Without a backend the app is a local single-device app: everybody may edit.
+  const isAdmin = () => !LIVE || !!adminPin;
+
+  const sync = { version: -1, rev: 0, pending: false, pushing: false, status: LIVE ? "connecting" : "local", lastOk: 0 };
+  let pushTimer = null;
+
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(state)); }
-    catch (e) { toast("Speichern im Browser nicht möglich"); }
+    catch (e) { if (!LIVE) toast("Speichern im Browser nicht möglich"); }
+    if (LIVE && adminPin) schedulePush();
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(SUPABASE_URL.replace(/\/+$/, "") + path, {
+      ...opts,
+      cache: "no-store",
+      // New publishable keys are not JWTs: send them only as apikey header.
+      headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json", ...(opts.headers || {}) },
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return res.json();
+  }
+  const rpc = (fn, body) => api("/rest/v1/rpc/" + fn, { method: "POST", body: JSON.stringify(body) });
+  const tq = (select) => `/rest/v1/tournaments?id=eq.${encodeURIComponent(TOURNAMENT_ID)}&select=${select}`;
+
+  function setStatus(s) {
+    if (sync.status === s) return;
+    sync.status = s;
+    renderStatus();
+  }
+
+  const PENDING_KEY = KEY + ".pending";
+  function setPendingFlag(on) {
+    try { on ? localStorage.setItem(PENDING_KEY, "1") : localStorage.removeItem(PENDING_KEY); } catch (e) { /* ignore */ }
+  }
+
+  function schedulePush() {
+    sync.rev++;
+    sync.pending = true;
+    setPendingFlag(true);
+    clearTimeout(pushTimer);
+    pushTimer = setTimeout(push, 350);
+    renderStatus();
+  }
+
+  const PIN_ERRORS = {
+    invalid_pin: "PIN ungültig",
+    too_many_attempts: "Zu viele Fehlversuche – bitte 10 Minuten warten",
+    not_found: "Turnier auf dem Server nicht gefunden",
+    too_large: "Turnier zu groß zum Speichern",
+  };
+
+  async function push() {
+    if (!LIVE || !adminPin) return;
+    if (sync.pushing) { pushTimer = setTimeout(push, 500); return; }
+    sync.pushing = true;
+    const rev = sync.rev;
+    renderStatus();
+    try {
+      const r = await rpc("save_state", { p_id: TOURNAMENT_ID, p_pin: adminPin, p_state: state });
+      if (r.ok) {
+        sync.version = r.version;
+        sync.lastOk = Date.now();
+        if (sync.rev === rev) { sync.pending = false; setPendingFlag(false); }
+        setStatus("live");
+      } else if (r.error === "invalid_pin") {
+        logout();
+        toast("PIN ungültig – Admin-Modus beendet");
+      } else {
+        toast("Speichern fehlgeschlagen: " + (PIN_ERRORS[r.error] || r.error));
+        pushTimer = setTimeout(push, 10000);
+      }
+    } catch (e) {
+      setStatus("offline");
+      pushTimer = setTimeout(push, 5000);
+    } finally {
+      sync.pushing = false;
+      if (sync.pending && sync.rev !== rev) { clearTimeout(pushTimer); pushTimer = setTimeout(push, 200); }
+      renderStatus();
+    }
+  }
+
+  function normalize(s) {
+    const d = defaultState();
+    if (!s || !Array.isArray(s.players)) return null;
+    return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) }, groupResults: s.groupResults || {} };
+  }
+
+  function applyRemote(row) {
+    const s = normalize(row.state);
+    sync.version = row.version;
+    if (!s) return;
+    state = s;
+    try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+    render();
+  }
+
+  async function poll() {
+    if (!LIVE || document.hidden) return;
+    try {
+      const rows = await api(tq("version"));
+      if (!rows.length) { setStatus("error"); return; }
+      const v = rows[0].version;
+      sync.lastOk = Date.now();
+      if (v !== sync.version && !sync.pending && !sync.pushing && !edit) {
+        const full = await api(tq("state,version"));
+        if (full.length) {
+          // Empty server tournament + admin with local data: upload instead of wiping local data.
+          if (full[0].version === 0 && adminPin && state.players.length) schedulePush();
+          else applyRemote(full[0]);
+        }
+      }
+      setStatus("live");
+    } catch (e) {
+      setStatus("offline");
+    }
+  }
+
+  async function login(pin) {
+    let r;
+    try { r = await rpc("check_pin", { p_id: TOURNAMENT_ID, p_pin: pin }); }
+    catch (e) { return "Keine Verbindung zum Server"; }
+    if (!r.ok) return PIN_ERRORS[r.error] || "Anmeldung fehlgeschlagen";
+    adminPin = pin;
+    try { localStorage.setItem(ADMIN_KEY, pin); } catch (e) { /* ignore */ }
+    // Server state wins; if the server is still empty, the local tournament is uploaded.
+    try {
+      const full = await api(tq("state,version"));
+      if (full.length && full[0].version > 0) applyRemote(full[0]);
+      else if (state.players.length) schedulePush();
+    } catch (e) { /* poll will catch up */ }
+    return null;
+  }
+
+  function logout() {
+    adminPin = null;
+    sync.pending = false;
+    setPendingFlag(false);
+    clearTimeout(pushTimer);
+    try { localStorage.removeItem(ADMIN_KEY); } catch (e) { /* ignore */ }
+    sync.version = -1; // force reload of the server state
+    render();
+    poll();
+  }
+
+  function renderStatus() {
+    const el = $("live");
+    if (!el) return;
+    if (!LIVE) { el.style.display = "none"; $("lockBtn").style.display = "none"; return; }
+    el.style.display = "";
+    $("lockBtn").style.display = "";
+    let cls, text;
+    if (sync.status === "offline") { cls = "off"; text = isAdmin() && sync.pending ? "Offline · wird nachgesendet" : "Offline"; }
+    else if (sync.status === "error") { cls = "off"; text = "Kein Turnier"; }
+    else if (sync.status === "connecting") { cls = "wait"; text = "Verbinde…"; }
+    else if (isAdmin() && (sync.pending || sync.pushing)) { cls = "wait"; text = "Speichert…"; }
+    else { cls = "on"; text = isAdmin() ? "Gespeichert" : "Live"; }
+    el.className = "live " + cls;
+    el.textContent = text;
+    const lb = $("lockBtn");
+    lb.classList.toggle("admin", isAdmin());
+    lb.innerHTML = isAdmin() ? ICONS.unlock : ICONS.lock;
+    lb.setAttribute("aria-label", isAdmin() ? "Admin-Menü" : "Als Admin anmelden");
   }
   function saveUi() { try { localStorage.setItem(UI_KEY, JSON.stringify(ui)); } catch (e) { /* ignore */ } }
 
@@ -507,6 +715,10 @@
     plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
     shuffle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
     stats: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/></svg>',
+    unlock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 7.7-1.5"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    qr: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3M21 14v.01M14 21h7v-4"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>',
   };
 
@@ -668,8 +880,25 @@
   function render() {
     $("htitle").textContent = state.title || "Winter Cup";
     document.title = (state.title || "Winter Cup") + " – Turnierbaum";
+    document.body.classList.toggle("viewer", !isAdmin());
     renderTabs();
+    renderStatus();
     const v = $("view");
+    // Keep scroll positions across re-renders (live updates must not jump).
+    const top = v.scrollTop;
+    const bs = v.querySelector(".bscroll");
+    const left = bs ? bs.scrollLeft : 0;
+    const prevTab = v.dataset.tab;
+    renderView(v);
+    if (prevTab === ui.tab) {
+      v.scrollTop = top;
+      const nbs = v.querySelector(".bscroll");
+      if (nbs) nbs.scrollLeft = left;
+    }
+    v.dataset.tab = ui.tab;
+  }
+
+  function renderView(v) {
     if (ui.tab === "players") { $("hsub").textContent = "Teilnehmer & Einstellungen"; v.innerHTML = viewPlayers(); }
     else if (ui.tab === "groups") { $("hsub").textContent = "Gruppenphase · jeder gegen jeden"; v.innerHTML = viewGroup(ui.group); }
     else if (ui.tab === "stats") { $("hsub").textContent = "Statistik · Legs & Bestwerte"; v.innerHTML = viewStats(); }
@@ -692,20 +921,37 @@
   function viewPlayers() {
     const ps = state.players;
     const cnt = (g) => members(g).length;
+    const admin = isAdmin();
     const list = ps.length
       ? `<ul class="plist">${ps.map((p) => `
           <li class="pitem">
             <div class="avatar" style="background:${avatarColor(p.name)}">${esc(p.name.trim().charAt(0).toUpperCase() || "?")}</div>
             <div class="pname">${esc(p.name)}</div>
-            <button class="gpill ${p.group}" data-action="toggle-group" data-id="${p.id}" aria-label="Gruppe wechseln">${p.group}</button>
-            <button class="iconbtn" data-action="del-player" data-id="${p.id}" aria-label="Entfernen">${ICONS.trash}</button>
+            ${admin
+              ? `<button class="gpill ${p.group}" data-action="toggle-group" data-id="${p.id}" aria-label="Gruppe wechseln">${p.group}</button>
+                 <button class="iconbtn" data-action="del-player" data-id="${p.id}" aria-label="Entfernen">${ICONS.trash}</button>`
+              : `<span class="gpill ${p.group}" style="display:grid;place-items:center">${p.group}</span>`}
           </li>`).join("")}</ul>`
-      : `<div class="empty"><div class="big">☃️</div>Noch niemand dabei.<br>Füge oben die ersten Teilnehmer hinzu.</div>`;
+      : `<div class="empty"><div class="big">☃️</div>Noch niemand dabei.${admin ? "<br>Füge oben die ersten Teilnehmer hinzu." : "<br>Der Admin trägt gleich die Teilnehmer ein."}</div>`;
+
+    if (!admin) {
+      return `
+        <div class="card viewer-card">${ICONS.eye}<div><b>Zuschauer-Ansicht</b>Ergebnisse erscheinen automatisch, sobald der Admin sie einträgt.</div></div>
+        <div class="chips">
+          <div class="chip"><b>${ps.length}</b><span>Gesamt</span></div>
+          <div class="chip"><b style="color:var(--ice)">${cnt("A")}</b><span>Gruppe A</span></div>
+          <div class="chip"><b style="color:var(--warm)">${cnt("B")}</b><span>Gruppe B</span></div>
+        </div>
+        <div class="card"><h3>Teilnehmer</h3>${list}</div>
+        ${installCard()}`;
+    }
+
     return `
       <div class="card">
         <h3>Turniername</h3>
         <input class="input title-input" id="titleInput" value="${esc(state.title)}" maxlength="40" placeholder="Winter Cup">
       </div>
+      ${LIVE ? `<button class="btn btn-warm btn-block" style="margin-bottom:14px" data-action="invite">${ICONS.qr} Zuschauer einladen</button>` : ""}
       <div class="card">
         <h3>Teilnehmer hinzufügen</h3>
         <form class="row" id="addForm" autocomplete="off">
@@ -731,7 +977,9 @@
           <button class="btn btn-ghost" data-action="import">Import</button>
         </div>
         <button class="btn btn-danger btn-block" style="margin-top:10px" data-action="reset">Turnier zurücksetzen</button>
-        <p class="small muted" style="margin:12px 2px 0">Alles wird nur lokal in diesem Browser gespeichert.</p>
+        <p class="small muted" style="margin:12px 2px 0">${LIVE
+          ? "Der Stand wird live für alle Zuschauer gespeichert. „Zurücksetzen“ leert das Turnier auch für alle."
+          : "Alles wird nur lokal in diesem Browser gespeichert."}</p>
       </div>`;
   }
 
@@ -767,7 +1015,7 @@
             const aw = r && r.sa > r.sb, bw = r && r.sb > r.sa;
             return `<button class="gm${r ? " played" : ""}" data-action="open-group" data-a="${a}" data-b="${b}">
               <span class="pa ${r ? (aw ? "wins" : "lose") : ""}">${esc(nameOf(a))}</span>
-              <span class="score ${r ? "done" : "open"}">${r ? `${r.sa} : ${r.sb}` : "EINTRAGEN"}</span>
+              <span class="score ${r ? "done" : "open"}">${r ? `${r.sa} : ${r.sb}` : (isAdmin() ? "EINTRAGEN" : "OFFEN")}</span>
               <span class="pb ${r ? (bw ? "wins" : "lose") : ""}">${esc(nameOf(b))}</span>
             </button>`;
           }).join("")
@@ -1055,6 +1303,303 @@
     reader.readAsText(f);
   });
 
+  // ---------- Admin / viewer panels ----------
+  const EDIT_ACTIONS = new Set(["toggle-group", "del-player", "shuffle", "import", "reset", "open-group", "open-ko", "inc", "dec", "save", "clear", "invite"]);
+
+  function openPanel(html) {
+    $("panelBody").innerHTML = html;
+    $("pscrim").classList.add("show");
+    $("panel").classList.add("show");
+  }
+  function closePanel() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    $("pscrim").classList.remove("show");
+    $("panel").classList.remove("show");
+  }
+  // The frame has overflow:hidden, but focusing inputs in sheets can still scroll it. Pin it.
+  $("app").addEventListener("scroll", () => { $("app").scrollTop = 0; $("app").scrollLeft = 0; });
+
+  function openPinPanel() {
+    openPanel(`
+      <div class="ptitle">Als Admin anmelden</div>
+      <p class="ptext">Nur der Admin kann Teilnehmer und Ergebnisse eintragen. Die PIN wird einmal eingegeben und auf diesem Handy gemerkt.</p>
+      <form id="pinForm" autocomplete="off">
+        <input class="pin" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="••••••" autocomplete="off">
+        <div class="perr" id="pinErr"></div>
+        <button class="btn btn-warm btn-block" type="submit" id="pinBtn">Anmelden</button>
+      </form>`);
+    setTimeout(() => $("pinInput") && $("pinInput").focus({ preventScroll: true }), 300);
+  }
+
+  async function submitPin() {
+    const inp = $("pinInput"), btn = $("pinBtn");
+    if (!inp || btn.disabled) return;
+    const pin = inp.value.trim();
+    if (!pin) { $("pinErr").textContent = "Bitte PIN eingeben"; return; }
+    btn.disabled = true;
+    btn.textContent = "Prüfe…";
+    const err = await login(pin);
+    btn.disabled = false;
+    btn.textContent = "Anmelden";
+    if (err) { $("pinErr").textContent = err; inp.value = ""; inp.focus(); return; }
+    closePanel();
+    render();
+    toast("Admin-Modus aktiv 🔓");
+  }
+
+  function openAdminMenu() {
+    openPanel(`
+      <div class="ptitle">Admin</div>
+      <p class="ptext">Du bist auf diesem Handy als Admin angemeldet. Änderungen werden sofort für alle Zuschauer gespeichert.</p>
+      <div class="pstack">
+        <button class="btn btn-warm" data-action="invite">${ICONS.qr} Zuschauer einladen</button>
+        <button class="btn btn-ghost" data-action="logout">Abmelden</button>
+      </div>`);
+  }
+
+  function viewerLink() {
+    const u = new URL(location.href);
+    u.hash = "";
+    u.search = TOURNAMENT_ID === "main" ? "" : "?t=" + encodeURIComponent(TOURNAMENT_ID);
+    // The short root URL redirects to turnierbaum.html and fits a smaller QR code.
+    u.pathname = u.pathname.replace(/turnierbaum\.html$/, "");
+    return u.toString();
+  }
+
+  function openInvite() {
+    const url = viewerLink();
+    openPanel(`
+      <div class="ptitle">Zuschauer einladen</div>
+      <p class="ptext">QR-Code scannen – Zuschauer sehen den Turnierstand live, können aber nichts ändern.</p>
+      <div class="qrbox" id="qrBox"></div>
+      <div class="qrurl">${esc(url)}</div>
+      <div class="pstack">
+        <button class="btn btn-ghost" data-action="copy-link">Link kopieren / teilen</button>
+        <button class="btn btn-ghost" data-action="panel-close">Schließen</button>
+      </div>`);
+    drawQr($("qrBox"), url);
+  }
+
+  async function copyViewerLink() {
+    const url = viewerLink();
+    try {
+      if (navigator.share) { await navigator.share({ title: state.title || "Winter Cup", text: "Turnier live verfolgen:", url }); return; }
+      await navigator.clipboard.writeText(url);
+      toast("Link kopiert");
+    } catch (e) { /* user cancelled share */ }
+  }
+
+  function drawQr(box, text) {
+    let m;
+    try { m = qrEncode(text); } catch (e) { box.innerHTML = '<p style="color:#333;text-align:center">QR-Code nicht möglich</p>'; return; }
+    const quiet = 4, n = m.length, scale = 8;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = (n + quiet * 2) * scale;
+    const ctx = cv.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = "#0e1729";
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      if (m[y][x]) ctx.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
+    }
+    box.innerHTML = "";
+    box.appendChild(cv);
+  }
+
+  // ---------- Minimal QR code encoder (ISO/IEC 18004) ----------
+  // Byte mode, error correction level M, versions 1-10, automatic mask selection.
+  // Follows the well-known reference algorithm (function patterns, RS-ECC, interleaving, masking).
+  function qrEncode(text) {
+    const ECC_PER_BLOCK = [-1, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];
+    const NUM_BLOCKS = [-1, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];
+    const FORMAT_ECC_M = 0;
+    const bytes = Array.from(new TextEncoder().encode(text));
+
+    const rawModules = (v) => {
+      let r = (16 * v + 128) * v + 64;
+      if (v >= 2) {
+        const na = Math.floor(v / 7) + 2;
+        r -= (25 * na - 10) * na - 55;
+        if (v >= 7) r -= 36;
+      }
+      return r;
+    };
+    const dataCodewords = (v) => Math.floor(rawModules(v) / 8) - ECC_PER_BLOCK[v] * NUM_BLOCKS[v];
+
+    // Choose smallest version.
+    let ver = 1, ccBits = 8;
+    for (; ver <= 10; ver++) {
+      ccBits = ver <= 9 ? 8 : 16;
+      if (4 + ccBits + bytes.length * 8 <= dataCodewords(ver) * 8) break;
+    }
+    if (ver > 10) throw new Error("text too long");
+
+    // Bit stream: mode, count, data, terminator, padding.
+    const bits = [];
+    const put = (val, len) => { for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    put(0x4, 4);
+    put(bytes.length, ccBits);
+    bytes.forEach((b) => put(b, 8));
+    const cap = dataCodewords(ver) * 8;
+    put(0, Math.min(4, cap - bits.length));
+    put(0, (8 - (bits.length % 8)) % 8);
+    for (let pad = 0xec; bits.length < cap; pad ^= 0xec ^ 0x11) put(pad, 8);
+    const data = [];
+    for (let i = 0; i < bits.length; i += 8) data.push(parseInt(bits.slice(i, i + 8).join(""), 2));
+
+    // Reed-Solomon over GF(256), polynomial 0x11D.
+    const mul = (x, y) => {
+      let z = 0;
+      for (let i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11d); z ^= ((y >>> i) & 1) * x; }
+      return z & 0xff;
+    };
+    const rsDivisor = (deg) => {
+      const r = new Array(deg).fill(0);
+      r[deg - 1] = 1;
+      let root = 1;
+      for (let i = 0; i < deg; i++) {
+        for (let j = 0; j < r.length; j++) { r[j] = mul(r[j], root); if (j + 1 < r.length) r[j] ^= r[j + 1]; }
+        root = mul(root, 0x02);
+      }
+      return r;
+    };
+    const rsRemainder = (dat, div) => {
+      const r = div.map(() => 0);
+      for (const b of dat) {
+        const f = b ^ r.shift();
+        r.push(0);
+        div.forEach((c, i) => { r[i] ^= mul(c, f); });
+      }
+      return r;
+    };
+
+    // Split into blocks, add ECC, interleave.
+    const nb = NUM_BLOCKS[ver], eccLen = ECC_PER_BLOCK[ver];
+    const rawCw = Math.floor(rawModules(ver) / 8);
+    const numShort = nb - (rawCw % nb);
+    const shortLen = Math.floor(rawCw / nb);
+    const div = rsDivisor(eccLen);
+    const blocks = [];
+    for (let i = 0, k = 0; i < nb; i++) {
+      const dat = data.slice(k, k + shortLen - eccLen + (i < numShort ? 0 : 1));
+      k += dat.length;
+      const ecc = rsRemainder(dat, div);
+      if (i < numShort) dat.push(0);
+      blocks.push(dat.concat(ecc));
+    }
+    const cw = [];
+    for (let i = 0; i < blocks[0].length; i++) {
+      blocks.forEach((blk, j) => { if (i !== shortLen - eccLen || j >= numShort) cw.push(blk[i]); });
+    }
+
+    // Matrix and function patterns.
+    const size = ver * 4 + 17;
+    const mod = Array.from({ length: size }, () => new Array(size).fill(false));
+    const fn = Array.from({ length: size }, () => new Array(size).fill(false));
+    const setF = (x, y, dark) => { mod[y][x] = dark; fn[y][x] = true; };
+    const bit = (v, i) => ((v >>> i) & 1) !== 0;
+
+    for (let i = 0; i < size; i++) { setF(6, i, i % 2 === 0); setF(i, 6, i % 2 === 0); }
+    const finder = (cx, cy) => {
+      for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+        const d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+        if (x >= 0 && x < size && y >= 0 && y < size) setF(x, y, d !== 2 && d !== 4);
+      }
+    };
+    finder(3, 3); finder(size - 4, 3); finder(3, size - 4);
+    if (ver >= 2) {
+      const na = Math.floor(ver / 7) + 2;
+      const step = Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2;
+      const pos = [6];
+      for (let p = size - 7; pos.length < na; p -= step) pos.splice(1, 0, p);
+      for (let i = 0; i < na; i++) for (let j = 0; j < na; j++) {
+        if ((i === 0 && j === 0) || (i === 0 && j === na - 1) || (i === na - 1 && j === 0)) continue;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          setF(pos[i] + dx, pos[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
+        }
+      }
+    }
+    const drawFormat = (mask) => {
+      const d = (FORMAT_ECC_M << 3) | mask;
+      let rem = d;
+      for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+      const b = ((d << 10) | rem) ^ 0x5412;
+      for (let i = 0; i <= 5; i++) setF(8, i, bit(b, i));
+      setF(8, 7, bit(b, 6)); setF(8, 8, bit(b, 7)); setF(7, 8, bit(b, 8));
+      for (let i = 9; i < 15; i++) setF(14 - i, 8, bit(b, i));
+      for (let i = 0; i < 8; i++) setF(size - 1 - i, 8, bit(b, i));
+      for (let i = 8; i < 15; i++) setF(8, size - 15 + i, bit(b, i));
+      setF(8, size - 8, true);
+    };
+    drawFormat(0);
+    if (ver >= 7) {
+      let rem = ver;
+      for (let i = 0; i < 12; i++) rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+      const b = (ver << 12) | rem;
+      for (let i = 0; i < 18; i++) {
+        const a = size - 11 + (i % 3), c = Math.floor(i / 3);
+        setF(a, c, bit(b, i)); setF(c, a, bit(b, i));
+      }
+    }
+
+    // Place codewords in zigzag order.
+    let bi = 0;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let v = 0; v < size; v++) for (let j = 0; j < 2; j++) {
+        const x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - v : v;
+        if (!fn[y][x] && bi < cw.length * 8) { mod[y][x] = bit(cw[bi >>> 3], 7 - (bi & 7)); bi++; }
+      }
+    }
+
+    const MASKS = [
+      (x, y) => (x + y) % 2 === 0, (x, y) => y % 2 === 0, (x) => x % 3 === 0, (x, y) => (x + y) % 3 === 0,
+      (x, y) => (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0, (x, y) => ((x * y) % 2) + ((x * y) % 3) === 0,
+      (x, y) => (((x * y) % 2) + ((x * y) % 3)) % 2 === 0, (x, y) => (((x + y) % 2) + ((x * y) % 3)) % 2 === 0,
+    ];
+    const applyMask = (k) => {
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (!fn[y][x] && MASKS[k](x, y)) mod[y][x] = !mod[y][x];
+    };
+    const penalty = () => {
+      let p = 0, dark = 0;
+      const line = (get) => {
+        for (let a = 0; a < size; a++) {
+          let run = 1;
+          for (let b = 1; b < size; b++) {
+            if (get(a, b) === get(a, b - 1)) { run++; if (run === 5) p += 3; else if (run > 5) p++; } else run = 1;
+          }
+          // Finder-like pattern 1:1:3:1:1 with 4 light modules on one side.
+          for (let b = 0; b + 10 < size; b++) {
+            const s = [];
+            for (let k = 0; k < 11; k++) s.push(get(a, b + k) ? 1 : 0);
+            const t = s.join("");
+            if (t === "10111010000" || t === "00001011101") p += 40;
+          }
+        }
+      };
+      line((a, b) => mod[a][b]);
+      line((a, b) => mod[b][a]);
+      for (let y = 0; y < size - 1; y++) for (let x = 0; x < size - 1; x++) {
+        const c = mod[y][x];
+        if (c === mod[y][x + 1] && c === mod[y + 1][x] && c === mod[y + 1][x + 1]) p += 3;
+      }
+      for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (mod[y][x]) dark++;
+      const total = size * size;
+      p += Math.floor(Math.abs(dark * 20 - total * 10) / total) * 10;
+      return p;
+    };
+    let best = 0, bestP = Infinity;
+    for (let k = 0; k < 8; k++) {
+      applyMask(k); drawFormat(k);
+      const pk = penalty();
+      if (pk < bestP) { bestP = pk; best = k; }
+      applyMask(k);
+    }
+    applyMask(best);
+    drawFormat(best);
+    return mod;
+  }
+
   function setGroup(g) {
     if (!GROUPS.includes(g)) return;
     ui.group = g;
@@ -1067,7 +1612,14 @@
     const el = e.target.closest("[data-action]");
     if (!el) return;
     const act = el.dataset.action;
+    if (EDIT_ACTIONS.has(act) && !isAdmin()) return;
     switch (act) {
+      case "admin-menu": isAdmin() ? openAdminMenu() : openPinPanel(); break;
+      case "panel-close": closePanel(); break;
+      case "pin-submit": submitPin(); break;
+      case "logout": closePanel(); logout(); toast("Abgemeldet – Zuschauer-Ansicht"); break;
+      case "invite": openInvite(); break;
+      case "copy-link": copyViewerLink(); break;
       case "tab":
         ui.tab = el.dataset.tab; saveUi(); render(); $("view").scrollTop = 0; break;
       case "group-set": setGroup(el.dataset.g); break;
@@ -1124,12 +1676,15 @@
   document.addEventListener("submit", (e) => {
     if (e.target.id === "addForm") {
       e.preventDefault();
-      addPlayer($("nameInput").value);
+      if (isAdmin()) addPlayer($("nameInput").value);
+    } else if (e.target.id === "pinForm") {
+      e.preventDefault();
+      submitPin();
     }
   });
 
   document.addEventListener("input", (e) => {
-    if (e.target.id === "titleInput") {
+    if (e.target.id === "titleInput" && isAdmin()) {
       state.title = e.target.value;
       $("htitle").textContent = state.title || "Winter Cup";
       save();
@@ -1237,6 +1792,17 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
   render();
+
+  if (LIVE) {
+    // Unsent admin edits from a previous session (e.g. app closed while offline) go first.
+    let hadPending = false;
+    try { hadPending = localStorage.getItem(PENDING_KEY) === "1"; } catch (e) { /* ignore */ }
+    if (adminPin && hadPending) schedulePush();
+    poll();
+    setInterval(poll, POLL_MS);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+    window.addEventListener("online", () => { if (sync.pending) push(); poll(); });
+  }
 })();
 </script>
 </body>

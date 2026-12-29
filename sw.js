@@ -1,7 +1,7 @@
-// Service worker: offline cache for the app shell.
+﻿// Service worker: offline cache for the app shell.
 // Strategy: serve from cache immediately, refresh the cache in the background,
 // so a new version is picked up on the next start. Bump CACHE on releases.
-const CACHE = "turnierbaum-v1";
+const CACHE = "turnierbaum-v2";
 const ASSETS = [
   "./",
   "./index.html",
