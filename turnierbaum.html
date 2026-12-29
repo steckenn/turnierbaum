@@ -344,6 +344,12 @@
     transform: translateY(105%); transition: transform .32s cubic-bezier(.2,.9,.25,1);
   }
   .sheet.show { transform: none; }
+  /* Top sheet: used for keyboard input (PIN) so the on-screen keyboard never covers it. */
+  .sheet.top { top: 0; bottom: auto; border-radius: 0 0 28px 28px; padding: calc(env(safe-area-inset-top) + 20px) 18px 16px;
+    background: linear-gradient(0deg, #1e2d4d, #131e35); border-top: 0; border-bottom: 1px solid rgba(255,255,255,.12);
+    box-shadow: 0 20px 50px rgba(0,0,0,.45); transform: translateY(-105%); }
+  .sheet.top.show { transform: none; }
+  .sheet.top .grab { display: none; }
   .grab { width: 42px; height: 5px; border-radius: 5px; background: rgba(255,255,255,.2); margin: 0 auto 14px; }
   .stitle { text-align: center; font-size: 13px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 1.2px; }
   .versus { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; margin: 18px 0; }
@@ -1306,7 +1312,15 @@
   // ---------- Admin / viewer panels ----------
   const EDIT_ACTIONS = new Set(["toggle-group", "del-player", "shuffle", "import", "reset", "open-group", "open-ko", "inc", "dec", "save", "clear", "invite"]);
 
-  function openPanel(html) {
+  function openPanel(html, fromTop = false) {
+    const p = $("panel");
+    // Switch side without animating across the screen.
+    if (p.classList.contains("top") !== fromTop) {
+      p.style.transition = "none";
+      p.classList.toggle("top", fromTop);
+      void p.offsetHeight;
+      p.style.transition = "";
+    }
     $("panelBody").innerHTML = html;
     $("pscrim").classList.add("show");
     $("panel").classList.add("show");
@@ -1326,8 +1340,11 @@
       <form id="pinForm" autocomplete="off">
         <input class="pin" id="pinInput" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="••••••" autocomplete="off">
         <div class="perr" id="pinErr"></div>
-        <button class="btn btn-warm btn-block" type="submit" id="pinBtn">Anmelden</button>
-      </form>`);
+        <div class="sactions">
+          <button class="btn btn-ghost" type="button" data-action="panel-close">Abbrechen</button>
+          <button class="btn btn-warm" type="submit" id="pinBtn">Anmelden</button>
+        </div>
+      </form>`, true);
     setTimeout(() => $("pinInput") && $("pinInput").focus({ preventScroll: true }), 300);
   }
 
