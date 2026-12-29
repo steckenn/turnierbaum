@@ -26,6 +26,8 @@
     --warm: #ffb870;
     --warm2: #ff8a65;
     --ice: #9fd8ff;
+    --gc: #9ee6b8;
+    --gd: #d7b8ff;
     --gold: #f6c86a;
     --gold2: #e49b3c;
     --silver: #d3dce8;
@@ -148,6 +150,12 @@
   .btn-block { width: 100%; }
   .btn svg { width: 18px; height: 18px; }
   .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .setrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .setrow + .setrow { border-top: 1px solid rgba(255,255,255,.06); }
+  .setrow label { font-weight: 650; font-size: 15px; }
+  .setrow label small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); }
+  select.input { flex: none; width: 150px; height: 44px; padding: 0 12px; color: var(--text); appearance: auto; }
+  select.input option { background: #14203a; color: var(--text); }
 
   /* Stats chips */
   .chips { display: flex; gap: 8px; margin-bottom: 14px; }
@@ -164,6 +172,8 @@
   .gpill { min-width: 44px; height: 32px; padding: 0 10px; border-radius: 11px; font-weight: 800; font-size: 13px; border: 1px solid var(--border); }
   .gpill.A { background: rgba(159,216,255,.14); color: var(--ice); border-color: rgba(159,216,255,.3); }
   .gpill.B { background: rgba(255,184,112,.14); color: var(--warm); border-color: rgba(255,184,112,.3); }
+  .gpill.C { background: rgba(158,230,184,.14); color: var(--gc); border-color: rgba(158,230,184,.3); }
+  .gpill.D { background: rgba(215,184,255,.14); color: var(--gd); border-color: rgba(215,184,255,.3); }
   .iconbtn { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--faint); }
   .iconbtn:active { background: rgba(255,255,255,.08); }
   .iconbtn svg { width: 18px; height: 18px; }
@@ -176,6 +186,8 @@
   .gtitle { font-size: 26px; font-weight: 800; letter-spacing: -.3px; }
   .gtitle .tag { color: var(--ice); }
   .gtitle.B .tag { color: var(--warm); }
+  .gtitle.C .tag { color: var(--gc); }
+  .gtitle.D .tag { color: var(--gd); }
   .progress { font-size: 13px; color: var(--muted); text-align: right; }
   .bar { width: 110px; height: 6px; border-radius: 6px; background: rgba(255,255,255,.08); margin-top: 6px; overflow: hidden; }
   .bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--ice), var(--warm)); border-radius: 6px; transition: width .4s; }
@@ -227,6 +239,8 @@
   .gsel button { flex: 1; height: 42px; border-radius: 13px; font-weight: 750; font-size: 15px; color: var(--muted); transition: background .2s, color .2s; }
   .gsel button.on.A { background: rgba(159,216,255,.16); color: var(--ice); }
   .gsel button.on.B { background: rgba(255,184,112,.16); color: var(--warm); }
+  .gsel button.on.C { background: rgba(158,230,184,.16); color: var(--gc); }
+  .gsel button.on.D { background: rgba(215,184,255,.16); color: var(--gd); }
 
   /* Main bottom nav */
   nav.tabs {
@@ -501,14 +515,16 @@
   // ---------- Storage ----------
   const KEY = "turnierbaum.v1";
   const UI_KEY = "turnierbaum.ui";
-  const defaultState = () => ({ title: "Winter Cup", players: [], groupResults: {}, ko: { gold: {}, silver: {} } });
+  // settings.groups: 1-4; settings.gold: players per group in the gold round, null = upper half. Silver is always the rest.
+  const defaultSettings = () => ({ groups: 2, gold: null });
+  const defaultState = () => ({ title: "Winter Cup", players: [], groupResults: {}, ko: { gold: {}, silver: {} }, settings: defaultSettings() });
 
   function load() {
     try {
       const s = JSON.parse(localStorage.getItem(KEY));
       if (s && Array.isArray(s.players)) {
         const d = defaultState();
-        return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) } };
+        return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) }, settings: { ...d.settings, ...(s.settings || {}) } };
       }
     } catch (e) { /* ignore corrupt storage */ }
     return defaultState();
@@ -614,7 +630,7 @@
   function normalize(s) {
     const d = defaultState();
     if (!s || !Array.isArray(s.players)) return null;
-    return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) }, groupResults: s.groupResults || {} };
+    return { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) }, groupResults: s.groupResults || {}, settings: { ...d.settings, ...(s.settings || {}) } };
   }
 
   function applyRemote(row) {
@@ -697,7 +713,9 @@
 
   // ---------- Helpers ----------
   const $ = (id) => document.getElementById(id);
-  const GROUPS = ["A", "B"];
+  const ALL_GROUPS = ["A", "B", "C", "D"];
+  const groupCount = () => Math.min(4, Math.max(1, parseInt(state.settings && state.settings.groups, 10) || 2));
+  const groups = () => ALL_GROUPS.slice(0, groupCount());
   const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const byId = (id) => state.players.find((p) => p.id === id);
@@ -793,29 +811,54 @@
     return r.sa > r.sb ? -1 : 1;
   }
 
-  const goldCount = (n) => Math.ceil(n / 2);
+  const goldCount = (n) => {
+    const g = state.settings && state.settings.gold;
+    return g ? Math.min(g, n) : Math.ceil(n / 2);
+  };
+  const quali = () => {
+    const g = state.settings && state.settings.gold;
+    return g ? `Top ${g} je Gruppe` : "obere Hälfte je Gruppe";
+  };
 
   // ---------- KO logic ----------
-  // Seeds interleave groups by rank (A1, B1, A2, B2, ...) so first-round pairings cross groups.
+  // Seeds interleave groups by rank (A1, B1, C1, ..., A2, B2, ...); with two groups first-round pairings always cross groups.
   function seeds(kind) {
-    const per = GROUPS.map((g) => {
+    const per = groups().map((g) => {
       const st = standings(g);
       const k = goldCount(st.rows.length);
       const part = kind === "gold" ? st.rows.slice(0, k) : st.rows.slice(k);
       const offset = kind === "gold" ? 0 : k;
       return part.map((r, i) => ({
+        g,
         id: st.complete ? r.id : null,
         short: g + (offset + i + 1),
         label: `${offset + i + 1}. Gruppe ${g}`,
       }));
     });
     const out = [];
-    const max = Math.max(per[0].length, per[1].length);
-    for (let i = 0; i < max; i++) {
-      if (per[0][i]) out.push(per[0][i]);
-      if (per[1][i]) out.push(per[1][i]);
-    }
+    const max = Math.max(0, ...per.map((x) => x.length));
+    for (let i = 0; i < max; i++) per.forEach((x) => { if (x[i]) out.push(x[i]); });
     return out;
+  }
+
+  // First round: if both entrants of a match come from the same group, swap the lower seed
+  // with the closest-ranked lower seed of another match where neither pairing clashes afterwards.
+  function avoidSameGroup(e) {
+    const m = e.length / 2;
+    const clash = (x, y) => !x.bye && !y.bye && x.g === y.g;
+    for (let i = 0; i < m; i++) {
+      const a = e[2 * i], b = e[2 * i + 1];
+      if (!clash(a, b)) continue;
+      let best = -1, bestD = Infinity;
+      for (let j = 0; j < m; j++) {
+        if (j === i) continue;
+        const c = e[2 * j], d = e[2 * j + 1];
+        if (d.bye || clash(a, d) || clash(c, b)) continue;
+        const dist = Math.abs(d.seed - b.seed);
+        if (dist < bestD) { bestD = dist; best = j; }
+      }
+      if (best >= 0) { e[2 * i + 1] = e[2 * best + 1]; e[2 * best + 1] = b; }
+    }
   }
 
   // Standard bracket positions, e.g. 8 -> [1,8,4,5,2,7,3,6]
@@ -838,13 +881,14 @@
   function bracket(kind) {
     const sd = seeds(kind);
     const n = sd.length;
-    const groupsDone = GROUPS.every((g) => standings(g).complete);
+    const groupsDone = groups().every((g) => standings(g).complete);
     if (n < 2) return { n, rounds: [], champion: n === 1 && sd[0].id ? sd[0] : null, groupsDone };
     let size = 1;
     while (size < n) size *= 2;
     const res = state.ko[kind];
     const rounds = [];
-    let entrants = seedOrder(size).map((s) => sd[s - 1] || { bye: true });
+    let entrants = seedOrder(size).map((s) => (sd[s - 1] ? { ...sd[s - 1], seed: s } : { bye: true }));
+    avoidSameGroup(entrants);
     let r = 0;
     while (entrants.length > 1) {
       const count = entrants.length / 2;
@@ -906,17 +950,18 @@
 
   function renderView(v) {
     if (ui.tab === "players") { $("hsub").textContent = "Teilnehmer & Einstellungen"; v.innerHTML = viewPlayers(); }
-    else if (ui.tab === "groups") { $("hsub").textContent = "Gruppenphase · jeder gegen jeden"; v.innerHTML = viewGroup(ui.group); }
+    else if (ui.tab === "groups") { if (!groups().includes(ui.group)) ui.group = "A"; $("hsub").textContent = "Gruppenphase · jeder gegen jeden"; v.innerHTML = viewGroup(ui.group); }
     else if (ui.tab === "stats") { $("hsub").textContent = "Statistik · Legs & Bestwerte"; v.innerHTML = viewStats(); }
-    else { $("hsub").textContent = ui.tab === "gold" ? "KO-Runde der oberen Hälfte" : "KO-Runde der unteren Hälfte"; v.innerHTML = viewKo(ui.tab); }
-    $("subnav").classList.toggle("show", ui.tab === "groups");
-    $("gsel").innerHTML = GROUPS.map((g) => `<button class="${g}${g === ui.group ? " on" : ""}" data-action="group-set" data-g="${g}">Gruppe ${g}</button>`).join("");
-    document.querySelector('[data-action="group-prev"]').disabled = ui.group === GROUPS[0];
-    document.querySelector('[data-action="group-next"]').disabled = ui.group === GROUPS[GROUPS.length - 1];
+    else { $("hsub").textContent = ui.tab === "gold" ? `KO-Runde · ${quali()}` : "KO-Runde · alle übrigen"; v.innerHTML = viewKo(ui.tab); }
+    const gs = groups();
+    $("subnav").classList.toggle("show", ui.tab === "groups" && gs.length > 1);
+    $("gsel").innerHTML = gs.map((g) => `<button class="${g}${g === ui.group ? " on" : ""}" data-action="group-set" data-g="${g}">${gs.length > 2 ? g : "Gruppe " + g}</button>`).join("");
+    document.querySelector('[data-action="group-prev"]').disabled = ui.group === groups()[0];
+    document.querySelector('[data-action="group-next"]').disabled = ui.group === groups()[groups().length - 1];
   }
 
   function renderTabs() {
-    const groupsOpen = GROUPS.some((g) => { const s = standings(g); return s.total > s.done; });
+    const groupsOpen = groups().some((g) => { const s = standings(g); return s.total > s.done; });
     $("tabs").innerHTML = TABS.map((t) => `
       <button class="tab${t.id === ui.tab ? " on" : ""}" data-action="tab" data-tab="${t.id}">
         ${ICONS[t.id]}<span>${t.label}</span>
@@ -928,26 +973,29 @@
     const ps = state.players;
     const cnt = (g) => members(g).length;
     const admin = isAdmin();
+    const gs = groups();
+    const GCOL = { A: "var(--ice)", B: "var(--warm)", C: "var(--gc)", D: "var(--gd)" };
+    const chips = `<div class="chips${gs.length > 2 ? " overview" : ""}">
+        <div class="chip"><b>${ps.length}</b><span>Gesamt</span></div>
+        ${gs.map((g) => `<div class="chip"><b style="color:${GCOL[g]}">${cnt(g)}</b><span>${gs.length > 2 ? g : "Gruppe " + g}</span></div>`).join("")}
+      </div>`;
     const list = ps.length
       ? `<ul class="plist">${ps.map((p) => `
           <li class="pitem">
             <div class="avatar" style="background:${avatarColor(p.name)}">${esc(p.name.trim().charAt(0).toUpperCase() || "?")}</div>
             <div class="pname">${esc(p.name)}</div>
             ${admin
-              ? `<button class="gpill ${p.group}" data-action="toggle-group" data-id="${p.id}" aria-label="Gruppe wechseln">${p.group}</button>
+              ? `${gs.length > 1 ? `<button class="gpill ${p.group}" data-action="toggle-group" data-id="${p.id}" aria-label="Gruppe wechseln">${p.group}</button>` : ""}
                  <button class="iconbtn" data-action="del-player" data-id="${p.id}" aria-label="Entfernen">${ICONS.trash}</button>`
-              : `<span class="gpill ${p.group}" style="display:grid;place-items:center">${p.group}</span>`}
+              : (gs.length > 1 ? `<span class="gpill ${p.group}" style="display:grid;place-items:center">${p.group}</span>` : "")}
           </li>`).join("")}</ul>`
       : `<div class="empty"><div class="big">☃️</div>Noch niemand dabei.${admin ? "<br>Füge oben die ersten Teilnehmer hinzu." : "<br>Der Admin trägt gleich die Teilnehmer ein."}</div>`;
 
     if (!admin) {
       return `
         <div class="card viewer-card">${ICONS.eye}<div><b>Zuschauer-Ansicht</b>Ergebnisse erscheinen automatisch, sobald der Admin sie einträgt.</div></div>
-        <div class="chips">
-          <div class="chip"><b>${ps.length}</b><span>Gesamt</span></div>
-          <div class="chip"><b style="color:var(--ice)">${cnt("A")}</b><span>Gruppe A</span></div>
-          <div class="chip"><b style="color:var(--warm)">${cnt("B")}</b><span>Gruppe B</span></div>
-        </div>
+        ${chips}
+        <div class="card"><h3>Turniermodus</h3><p class="small muted" style="margin:0">${modeText()}</p></div>
         <div class="card"><h3>Teilnehmer</h3>${list}</div>
         ${installCard()}`;
     }
@@ -957,6 +1005,7 @@
         <h3>Turniername</h3>
         <input class="input title-input" id="titleInput" value="${esc(state.title)}" maxlength="40" placeholder="Winter Cup">
       </div>
+      ${settingsCard()}
       ${LIVE ? `<button class="btn btn-warm btn-block" style="margin-bottom:14px" data-action="invite">${ICONS.qr} Zuschauer einladen</button>` : ""}
       <div class="card">
         <h3>Teilnehmer hinzufügen</h3>
@@ -965,13 +1014,9 @@
           <button class="btn btn-warm" type="submit" aria-label="Hinzufügen">${ICONS.plus}</button>
         </form>
       </div>
-      <div class="chips">
-        <div class="chip"><b>${ps.length}</b><span>Gesamt</span></div>
-        <div class="chip"><b style="color:var(--ice)">${cnt("A")}</b><span>Gruppe A</span></div>
-        <div class="chip"><b style="color:var(--warm)">${cnt("B")}</b><span>Gruppe B</span></div>
-      </div>
+      ${chips}
       <div class="card">
-        <h3>Teilnehmer <span class="small" style="text-transform:none;letter-spacing:0;font-weight:600">Tippe A/B zum Wechseln</span></h3>
+        <h3>Teilnehmer <span class="small" style="text-transform:none;letter-spacing:0;font-weight:600">${gs.length > 1 ? "Tippe die Gruppe zum Wechseln" : ""}</span></h3>
         ${list}
         ${ps.length >= 2 ? `<button class="btn btn-ghost btn-block" style="margin-top:12px" data-action="shuffle">${ICONS.shuffle} Gruppen zufällig auslosen</button>` : ""}
       </div>
@@ -989,12 +1034,49 @@
       </div>`;
   }
 
+  function modeText() {
+    const n = groupCount();
+    return `${n === 1 ? "1 Gruppe" : n + " Gruppen"} · Goldrunde: ${quali()} · Silberrunde: alle übrigen`;
+  }
+
+  function settingsCard() {
+    const s = state.settings;
+    const opt = (v, label, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${label}</option>`;
+    return `
+      <div class="card">
+        <h3>Turnier-Einstellungen</h3>
+        <div class="setrow"><label for="setGroups">Gruppen</label>
+          <select class="input" id="setGroups">${[1, 2, 3, 4].map((v) => opt(v, v === 1 ? "1 Gruppe" : v + " Gruppen", groupCount())).join("")}</select></div>
+        <div class="setrow"><label for="setGold">Goldrunde<small>pro Gruppe · Rest spielt Silber</small></label>
+          <select class="input" id="setGold">${opt("", "Obere Hälfte", s.gold || "")}${[1, 2, 3, 4, 5, 6, 7, 8].map((v) => opt(v, "Top " + v, s.gold || "")).join("")}</select></div>
+      </div>`;
+  }
+
+  function changeGroups(n) {
+    if (n === groupCount()) return;
+    if (anyResults() && !confirm("Beim Ändern der Gruppenzahl werden die Spieler neu verteilt und alle Ergebnisse gelöscht. Fortfahren?")) { render(); return; }
+    state.settings.groups = n;
+    const gs = groups();
+    state.players.forEach((p, i) => { p.group = gs[i % gs.length]; });
+    state.groupResults = {};
+    state.ko = { gold: {}, silver: {} };
+    if (!gs.includes(ui.group)) { ui.group = "A"; saveUi(); }
+    save(); render();
+    toast(n === 1 ? "1 Gruppe" : `${n} Gruppen – Spieler neu verteilt`);
+  }
+
+  function changeGold(v) {
+    state.settings.gold = v ? parseInt(v, 10) : null;
+    save(); render();
+    toast(`Goldrunde: ${quali()}`);
+  }
+
   function viewGroup(g) {
     const st = standings(g);
     const n = st.rows.length;
     const k = goldCount(n);
     if (n === 0) {
-      return `<div class="ghead"><div class="gtitle ${g}">Gruppe <span class="tag">${g}</span></div></div>
+      return `<div class="ghead"><div class="gtitle ${g}">${groupCount() > 1 ? `Gruppe <span class="tag">${g}</span>` : "Gruppe"}</div></div>
         <div class="card"><div class="empty"><div class="big">❄️</div>Diese Gruppe ist noch leer.<br>Füge im Tab „Teilnehmer“ Spieler hinzu.</div></div>`;
     }
     const pct = st.total ? Math.round((st.done / st.total) * 100) : 100;
@@ -1011,7 +1093,7 @@
             <td class="${diff > 0 ? "pos" : diff < 0 ? "neg" : ""}">${diff > 0 ? "+" + diff : diff}</td></tr>`;
         }).join("")}</tbody>
       </table>
-      <div class="legend"><span><i style="background:var(--gold)"></i>Goldrunde</span><span><i style="background:var(--silver)"></i>Silberrunde</span></div>`;
+      <div class="legend"><span><i style="background:var(--gold)"></i>Goldrunde (${k})</span><span><i style="background:var(--silver)"></i>Silberrunde (${n - k})</span></div>`;
 
     // Flat list; schedule order keeps rest periods spread evenly.
     const all = st.days.flat();
@@ -1029,7 +1111,7 @@
 
     return `
       <div class="ghead">
-        <div class="gtitle ${g}">Gruppe <span class="tag">${g}</span></div>
+        <div class="gtitle ${g}">${groupCount() > 1 ? `Gruppe <span class="tag">${g}</span>` : "Gruppe"}</div>
         <div class="progress">${st.done} / ${st.total} Spiele<div class="bar"><i style="width:${pct}%"></i></div></div>
       </div>
       <div class="card"><h3>Tabelle</h3>${table}</div>
@@ -1055,15 +1137,15 @@
       <div class="kohead">
         <div class="kobadge">${ICONS[kind]}</div>
         <div><div class="kotitle">${isGold ? "Goldrunde" : "Silberrunde"}</div>
-        <div class="small muted">${b.n} Teilnehmer · ${isGold ? "obere" : "untere"} Hälfte jeder Gruppe</div></div>
+        <div class="small muted">${b.n} Teilnehmer · ${isGold ? quali() : "alle übrigen"}</div></div>
       </div>`;
     if (b.n < 2) {
       const msg = b.n === 1 && b.champion
         ? `Nur ein Teilnehmer – <b>${esc(nameOf(b.champion.id))}</b> gewinnt kampflos. 🏆`
-        : "Noch zu wenige Teilnehmer für einen KO-Baum.";
+        : (!isGold && state.players.length >= 2 && b.n === 0 ? "Alle Spieler sind in der Goldrunde – keine Silberrunde." : "Noch zu wenige Teilnehmer für einen KO-Baum.");
       return `<div class="${kind}">${head}<div class="card"><div class="empty"><div class="big">${isGold ? "🏆" : "🥈"}</div>${msg}</div></div></div>`;
     }
-    const notice = b.groupsDone ? "" : `<div class="notice">${ICONS.info}<span>Der Baum füllt sich automatisch, sobald alle Spiele in Gruppe A und B eingetragen sind.</span></div>`;
+    const notice = b.groupsDone ? "" : `<div class="notice">${ICONS.info}<span>Der Baum füllt sich automatisch, sobald alle Gruppenspiele eingetragen sind.</span></div>`;
     const firstCount = b.rounds[0].matches.length;
     const slotH = 86;
     const rounds = b.rounds.map((rd) => `
@@ -1098,7 +1180,7 @@
     const out = [];
     let open = 0;
     if (scope !== "ko") {
-      GROUPS.forEach((g) => {
+      groups().forEach((g) => {
         schedule(members(g).map((p) => p.id)).flat().forEach(([a, b]) => {
           const r = groupRes(a, b);
           if (r) out.push({ a, b, sa: r.sa, sb: r.sb, phase: `Gruppe ${g}` });
@@ -1253,7 +1335,7 @@
     name = name.trim();
     if (!name) return;
     if (state.players.some((p) => p.name.toLowerCase() === name.toLowerCase())) { toast("Name existiert bereits"); return; }
-    const g = members("A").length <= members("B").length ? "A" : "B";
+    const g = groups().reduce((best, x) => (members(x).length < members(best).length ? x : best), "A");
     state.players.push({ id: uid(), name, group: g });
     save();
     render();
@@ -1272,7 +1354,8 @@
     if (anyResults() && !confirm("Neu auslosen löscht alle eingetragenen Ergebnisse. Fortfahren?")) return;
     const arr = [...state.players];
     for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; }
-    arr.forEach((p, i) => { p.group = i % 2 ? "B" : "A"; });
+    const gs = groups();
+    arr.forEach((p, i) => { p.group = gs[i % gs.length]; });
     state.groupResults = {};
     state.ko = { gold: {}, silver: {} };
     save();
@@ -1299,7 +1382,7 @@
         const s = JSON.parse(reader.result);
         if (!s || !Array.isArray(s.players)) throw new Error("invalid");
         const d = defaultState();
-        state = { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) } };
+        state = { ...d, ...s, ko: { ...d.ko, ...(s.ko || {}) }, settings: { ...d.settings, ...(s.settings || {}) } };
         save();
         render();
         toast("Daten importiert");
@@ -1618,7 +1701,7 @@
   }
 
   function setGroup(g) {
-    if (!GROUPS.includes(g)) return;
+    if (!groups().includes(g)) return;
     ui.group = g;
     saveUi();
     render();
@@ -1642,14 +1725,15 @@
       case "group-set": setGroup(el.dataset.g); break;
       case "stat-scope": ui.statScope = el.dataset.s; saveUi(); render(); break;
       case "stat-sort": ui.statSort = el.dataset.k; saveUi(); render(); break;
-      case "group-prev": setGroup(GROUPS[GROUPS.indexOf(ui.group) - 1]); break;
-      case "group-next": setGroup(GROUPS[GROUPS.indexOf(ui.group) + 1]); break;
+      case "group-prev": setGroup(groups()[groups().indexOf(ui.group) - 1]); break;
+      case "group-next": setGroup(groups()[groups().indexOf(ui.group) + 1]); break;
       case "toggle-group": {
         const p = byId(el.dataset.id);
-        if (!p) break;
+        if (!p || groupCount() < 2) break;
         if (hasGroupResults(p.id) && !confirm(`${p.name} hat schon Ergebnisse. Beim Gruppenwechsel werden diese gelöscht. Fortfahren?`)) break;
         removePlayerResults(p.id);
-        p.group = p.group === "A" ? "B" : "A";
+        const gs = groups();
+        p.group = gs[(gs.indexOf(p.group) + 1) % gs.length];
         save(); render(); break;
       }
       case "del-player": {
@@ -1671,7 +1755,7 @@
       case "open-group": {
         const a = el.dataset.a, b = el.dataset.b;
         const r = groupRes(a, b);
-        openSheet({ type: "group", a, b, sa: r ? r.sa : 0, sb: r ? r.sb : 0, existing: !!r, title: `Gruppe ${ui.group}` });
+        openSheet({ type: "group", a, b, sa: r ? r.sa : 0, sb: r ? r.sb : 0, existing: !!r, title: groupCount() > 1 ? `Gruppe ${ui.group}` : "Gruppe" });
         break;
       }
       case "open-ko": {
@@ -1708,6 +1792,12 @@
     }
   });
 
+  document.addEventListener("change", (e) => {
+    if (!isAdmin()) return;
+    if (e.target.id === "setGroups") changeGroups(parseInt(e.target.value, 10));
+    else if (e.target.id === "setGold") changeGold(e.target.value);
+  });
+
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && edit) closeSheet(); });
 
   // Swipe left/right in the groups tab to switch groups.
@@ -1721,8 +1811,8 @@
     const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
     touchX = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      const i = GROUPS.indexOf(ui.group) + (dx < 0 ? 1 : -1);
-      if (GROUPS[i]) setGroup(GROUPS[i]);
+      const i = groups().indexOf(ui.group) + (dx < 0 ? 1 : -1);
+      if (groups()[i]) setGroup(groups()[i]);
     }
   }, { passive: true });
 
